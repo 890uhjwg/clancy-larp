@@ -1493,6 +1493,22 @@ impl App {
             paint_text(ui, pos2(r.left() + 56.0, r.center().y), Align2::LEFT_CENTER, self.t(key), head_font(11.5), if sel || resp.hovered() { c::TEXT } else { c::NAV_TEXT });
             paint_text(ui, pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, &format!("Ctrl+{}", n + 1), small(), c::NAV_HINT);
         }
+        // The donation link at the bottom of the side bar, on every page: opens the page, nothing
+        // more. Left out where the window is too short for it below the pages.
+        let below = rect.top() + 14.0 + 48.0 * PAGES.len() as f32 + 12.0;
+        let r = Rect::from_min_size(pos2(rect.left() + 16.0, rect.bottom() - 16.0 - 36.0), vec2(rect.width() - 33.0, 36.0));
+        if r.top() >= below {
+            let resp = ui.interact(r, ui.scope_id().with("donate"), Sense::click());
+            let p = ui.painter();
+            p.rect_filled(r, CornerRadius::same(6), if resp.is_pointer_button_down_on() { c::FIELD_DOWN } else if resp.hovered() { c::FIELD_HOVER } else { c::CARD });
+            p.rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, if resp.hovered() { c::FIELD_LINE } else { c::CARD_LINE }), StrokeKind::Inside);
+            let label = self.t("donate");
+            let fits = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), body(), c::TEXT).size().x) <= r.width() - 16.0;
+            paint_text(ui, r.center(), Align2::CENTER_CENTER, label, if fits { body() } else { small() }, if resp.hovered() { c::TEXT } else { c::NAV_TEXT });
+            if resp.on_hover_text(self.t("donate_tip")).clicked() {
+                paths::open(paths::DONATE_URL);
+            }
+        }
     }
 
     fn footer(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, nav_w: f32) {
@@ -2381,7 +2397,7 @@ impl App {
     }
 
     fn page_tools(&mut self, ui: &mut egui::Ui) {
-        let keys = ["b_open", "b_zip", "b_clear", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset"];
+        let keys = ["b_open", "b_zip", "b_clear", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset", "b_donate", "b_pix_copy"];
         let bw = keys.iter().map(|k| ui.fonts_mut(|f| f.layout_no_wrap(self.t(k).to_owned(), body(), c::TEXT).size().x) + 36.0).fold(120.0, f32::max);
         let layer = self.root.layer.clone();
         head(ui, self.t("grp_files"), true);
@@ -2422,6 +2438,14 @@ impl App {
         card(ui, self.t("t_page"), self.t("t_page_note"), true, |ui| {
             if button(ui, self.t("b_open"), false, bw, 32.0).clicked() {
                 act = "page";
+            }
+        });
+        card(ui, self.t("t_donate"), self.t("t_donate_note"), true, |ui| {
+            if button(ui, self.t("b_donate"), false, bw, 32.0).clicked() {
+                act = "donate";
+            }
+            if button(ui, self.t("b_pix_copy"), false, bw, 32.0).clicked() {
+                act = "pix";
             }
         });
         let note = format!(
@@ -2515,6 +2539,11 @@ impl App {
             }
             "reset" => self.ask(self.t("m_reset"), Kind::Question, Then::Reset),
             "page" => paths::open(paths::REPO_URL),
+            "donate" => paths::open(paths::DONATE_URL),
+            "pix" => {
+                ui.ctx().copy_text(paths::PIX_CODE.to_owned());
+                self.say(self.t("m_pix_copied"), Kind::Info);
+            }
             "update" => self.on_update(),
             _ => {}
         }
