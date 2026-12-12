@@ -238,13 +238,18 @@ pub fn set_values(path: &Path, values: &[(&str, String)]) -> std::io::Result<()>
     if values.is_empty() {
         return Ok(());
     }
-    let mut text = match std::fs::read(path) {
-        Ok(b) => decode(&b),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let old = match std::fs::read(path) {
+        Ok(b) => Some(decode(&b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
+    let mut text = old.clone().unwrap_or_default();
     for (k, v) in values {
         text = with_value(&text, k, v);
+    }
+    // Unchanged: not written (a file made read-only by hand stays as it is).
+    if old.as_deref() == Some(text.as_str()) {
+        return Ok(());
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

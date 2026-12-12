@@ -529,9 +529,14 @@ pub fn frame_rate(value: &str) -> u32 {
 }
 
 /// `values` set in the ini file at `path`, every other line kept: the last line of a key
-/// replaced (case ignored), a key with none appended. UTF-8 with no byte-order mark.
+/// replaced (case ignored), a key with none appended. UTF-8 with no byte-order mark. A file
+/// that would not change is not written (one made read-only by hand stays as it is).
 pub fn set_ini_values(path: &Path, values: &Values) -> std::io::Result<()> {
-    let mut lines: Vec<String> = std::fs::read_to_string(path).map(|t| t.lines().map(str::to_owned).collect()).unwrap_or_default();
+    if values.is_empty() {
+        return Ok(());
+    }
+    let old = std::fs::read_to_string(path).ok();
+    let mut lines: Vec<String> = old.as_deref().map(|t| t.lines().map(str::to_owned).collect()).unwrap_or_default();
     for (k, v) in values {
         let line = format!("{k} = {v}");
         let at = lines.iter().rposition(|l| {
@@ -543,11 +548,14 @@ pub fn set_ini_values(path: &Path, values: &Values) -> std::io::Result<()> {
             None => lines.push(line),
         }
     }
+    let mut text = lines.join("\r\n");
+    text.push_str("\r\n");
+    if old.as_deref() == Some(text.as_str()) {
+        return Ok(());
+    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut text = lines.join("\r\n");
-    text.push_str("\r\n");
     std::fs::write(path, text)
 }
 
@@ -765,13 +773,29 @@ pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<()> {
         let kept = data.join(WRITTEN);
         let before = std::fs::read_to_string(&kept).unwrap_or_default();
         let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
-        set_ini_values(&ini, &to_write("settings", &file, &before, &read(&ini)))?;
-        set_ini_values(&menu_ini, &to_write("menu", &menu, &before, &read(&menu_ini)))?;
         // The mouse as F10 keeps it, in controls.ini (a variable would fix F10's rows).
         let controls_ini = crate::options::controls_path(layer);
         let controls = controls_choices(s);
-        crate::options::set_values(&controls_ini, &to_write("controls", &controls, &before, &crate::options::read_text(&controls_ini)))?;
-        std::fs::write(&kept, written_text(&file, &menu, &controls))?;
+        // A file that cannot be written (made read-only by hand, #569) does not stop the Play: the
+        // game takes it as it is, and the record is left as it was, so the next Play tries again.
+        let wrote = [
+            ("settings.ini", set_ini_values(&ini, &to_write("settings", &file, &before, &read(&ini)))),
+            ("menu_style.ini", set_ini_values(&menu_ini, &to_write("menu", &menu, &before, &read(&menu_ini)))),
+            (
+                "controls.ini",
+                crate::options::set_values(&controls_ini, &to_write("controls", &controls, &before, &crate::options::read_text(&controls_ini))),
+            ),
+        ];
+        let mut all = true;
+        for (name, r) in wrote {
+            if let Err(e) = r {
+                eprintln!("{name} not written, the game takes it as it is: {e}");
+                all = false;
+            }
+        }
+        if all {
+            std::fs::write(&kept, written_text(&file, &menu, &controls))?;
+        }
     }
     let env = environment(s, layer, id.is_some(), &crate::paths::stamp_now());
     let logs = layer.home.join("logs");
@@ -1064,6 +1088,27 @@ mod tests {
         set_ini_values(&p, &vec![("resolution", "2560x1440".into()), ("hdr", "1".into())]).unwrap();
         let t = std::fs::read_to_string(&p).unwrap();
         assert_eq!(t, "keep = 1\r\nResolution = a\r\nresolution = 2560x1440\r\nhdr = 1\r\n");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_read_only_ini_that_would_not_change_is_not_written() {
+        let d = scratch("readonly");
+        let p = d.join("settings.ini");
+        std::fs::write(&p, "pom_quality = ultra\r\nvsync = 1\r\n").unwrap();
+        let mut perm = std::fs::metadata(&p).unwrap().permissions();
+        perm.set_readonly(true);
+        std::fs::set_permissions(&p, perm.clone()).unwrap();
+        // Nothing to write, or the same values: no write, so no error.
+        assert!(set_ini_values(&p, &Vec::new()).is_ok());
+        assert!(set_ini_values(&p, &vec![("vsync", "1".into())]).is_ok());
+        assert!(crate::options::set_values(&p, &[("vsync", "1".into())]).is_ok());
+        // A change: the write is refused, and the file is as it was.
+        assert!(set_ini_values(&p, &vec![("vsync", "0".into())]).is_err());
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "pom_quality = ultra\r\nvsync = 1\r\n");
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(false);
+        std::fs::set_permissions(&p, perm).unwrap();
         let _ = std::fs::remove_dir_all(&d);
     }
 
