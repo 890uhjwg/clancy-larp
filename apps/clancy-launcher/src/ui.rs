@@ -232,6 +232,8 @@ enum Then {
     Play(u8),
     /// This folder's game left running (`pids`), ended; then PLAY goes on.
     EndGame(Vec<u32>),
+    /// This folder's running game (`pids`) ended, from the End game button.
+    EndOnly(Vec<u32>),
     /// NVIDIA's shader heap: its file shown (true) or declined; then PLAY goes on.
     NvHeap(bool),
     Update(Release),
@@ -286,6 +288,12 @@ pub struct App {
     mods_view: Option<ModsView>,
     /// The Game options page: what it shows, and the catalogue being asked for.
     opts: OptionsView,
+    /// When this folder's running game was last looked for, and its processes (PLAY becomes
+    /// End game while it runs).
+    running: (Option<std::time::Instant>, Vec<u32>),
+    /// Windows' GPU timeout as last read (`None` inside: not set, 2 s), and the answer of the
+    /// Administrator run that changes it, while it runs (on a thread of its own).
+    tdr: (Option<Option<u32>>, Option<Receiver<Option<u32>>>),
 }
 
 /// The Game options page's state: F10's catalogue (asked of `clancy.exe` once a language) and
@@ -345,6 +353,8 @@ impl App {
             power: (None, None),
             mods_view: None,
             opts: OptionsView::default(),
+            running: (None, Vec::new()),
+            tdr: (None, None),
             root,
         };
         app.take_f10_changes();
@@ -474,6 +484,12 @@ impl App {
                 } else {
                     self.say(self.t("m_running_stuck").to_owned(), Kind::Error);
                 }
+            }
+            Then::EndOnly(pids) => {
+                if !paths::end_processes(&pids).is_empty() {
+                    self.say(self.t("m_end_stuck").to_owned(), Kind::Error);
+                }
+                self.running = (None, Vec::new());
             }
             Then::NvHeap(show) => {
                 if show {
@@ -1182,7 +1198,25 @@ impl App {
                 (None, _) => {}
             }
         }
-        if self.task.is_some() || matches!(self.check, Check::Checking(_)) || self.hw_rx.is_some() || self.folder_rx.is_some() {
+        if let Some(rx) = &self.tdr.1
+            && let Ok(code) = rx.try_recv()
+        {
+            self.tdr = (Some(paths::tdr_delay()), None);
+            match code {
+                Some(0) => self.say(self.t("m_tdr_done"), Kind::Info),
+                Some(_) => self.say(self.t("m_tdr_failed"), Kind::Error),
+                // The Administrator question declined: nothing changed, nothing to say.
+                None => {}
+            }
+        }
+        // This folder's game, looked for once a second (a process list each frame would cost).
+        if let Some(layer) = &self.root.layer
+            && self.running.0.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1))
+        {
+            self.running = (Some(std::time::Instant::now()), paths::game_processes_of(&layer.exe));
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        if self.task.is_some() || matches!(self.check, Check::Checking(_)) || self.hw_rx.is_some() || self.folder_rx.is_some() || self.tdr.1.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
@@ -1464,7 +1498,9 @@ impl App {
     fn footer(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, nav_w: f32) {
         let rect = ui.max_rect();
         ui.painter().hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, c::LINE));
-        let play_label = self.t("play");
+        // While this folder's game runs, PLAY ends it instead (after a question).
+        let ending = !self.running.1.is_empty();
+        let play_label = if ending { self.t("end_game") } else { self.t("play") };
         let play_w = (ui.fonts_mut(|f| f.layout_no_wrap(play_label.to_owned(), cond(17.0), c::TEXT).size().x) + 90.0).max(210.0);
         let play_rect = Rect::from_min_size(pos2(rect.right() - 24.0 - play_w, rect.center().y - 24.0), vec2(play_w, 48.0));
         let enabled = self.root.layer.is_some() && self.task.is_none();
@@ -1475,6 +1511,14 @@ impl App {
                 let on = ui.is_enabled();
                 let fill = if !on {
                     c::OFF
+                } else if ending {
+                    if resp.is_pointer_button_down_on() {
+                        c::FIELD_DOWN
+                    } else if resp.hovered() {
+                        c::FIELD_HOVER
+                    } else {
+                        c::FIELD
+                    }
                 } else if resp.is_pointer_button_down_on() {
                     c::ACCENT_DOWN
                 } else if resp.hovered() {
@@ -1483,6 +1527,9 @@ impl App {
                     c::ACCENT
                 };
                 ui.painter().rect_filled(r, CornerRadius::same(6), fill);
+                if ending {
+                    ui.painter().rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, c::BAD), StrokeKind::Inside);
+                }
                 if resp.has_focus() {
                     ui.painter().rect_stroke(r.shrink(3.0), CornerRadius::same(4), Stroke::new(1.5, c::WHITE), StrokeKind::Inside);
                 }
@@ -1491,10 +1538,15 @@ impl App {
                 let cy = r.center().y;
                 let h = 13.0 * 0.58;
                 let color = if on { c::WHITE } else { c::DIM };
-                ui.painter().add(egui::Shape::convex_polygon(vec![pos2(left, cy - h), pos2(left + 13.0, cy), pos2(left, cy + h)], color, Stroke::NONE));
+                if ending {
+                    // A stop square in place of the play triangle.
+                    ui.painter().rect_filled(Rect::from_center_size(pos2(left + 6.5, cy), vec2(12.0, 12.0)), CornerRadius::same(1), c::BAD);
+                } else {
+                    ui.painter().add(egui::Shape::convex_polygon(vec![pos2(left, cy - h), pos2(left + 13.0, cy), pos2(left, cy + h)], color, Stroke::NONE));
+                }
                 paint_text(ui, pos2(left + 25.0, cy), Align2::LEFT_CENTER, play_label, cond(17.0), color);
                 let r = resp;
-                clicked = r.on_hover_text(self.t("play_tip")).clicked();
+                clicked = r.on_hover_text(self.t(if ending { "end_game_tip" } else { "play_tip" })).clicked();
             });
         });
         // The Enter keycap left of PLAY.
@@ -1527,7 +1579,9 @@ impl App {
         }
         paint_text(ui, pos2(sw.right() + 12.0, tr.center().y), Align2::LEFT_CENTER, cap, body(), c::TEXT);
         self.s.set("close_on_play", if close { "on" } else { "off" });
-        if clicked {
+        if clicked && ending {
+            self.ask(self.t("m_end_game"), Kind::Question, Then::EndOnly(self.running.1.clone()));
+        } else if clicked {
             self.play(ctx, 0);
         }
     }
@@ -2292,8 +2346,42 @@ impl App {
         }
     }
 
+    /// Windows' GPU timeout: how long a card may take before Windows resets it (the run then
+    /// ends with a device removal), read from the registry; raised to 10 s, or back to Windows'
+    /// own, by `clancy.exe tdr` run as Administrator.
+    fn tdr_card(&mut self, ui: &mut egui::Ui, bw: f32) {
+        let now = *self.tdr.0.get_or_insert_with(paths::tdr_delay);
+        let note = fmt(self.t("t_tdr_note"), &[&now.unwrap_or(2).to_string()]);
+        let busy = self.tdr.1.is_some();
+        let mut run: Option<&'static str> = None;
+        card(ui, self.t("t_tdr"), &note, true, |ui| {
+            ui.add_enabled_ui(!busy && now.is_none_or(|s| s < 10), |ui| {
+                if button(ui, self.t("b_tdr_raise"), false, bw, 32.0).clicked() {
+                    run = Some("tdr --delay 10");
+                }
+            });
+            if now.is_some() {
+                ui.add_enabled_ui(!busy, |ui| {
+                    if button(ui, self.t("b_tdr_reset"), false, bw, 32.0).clicked() {
+                        run = Some("tdr --reset");
+                    }
+                });
+            }
+        });
+        if let (Some(args), Some(layer)) = (run, &self.root.layer) {
+            let exe = layer.exe.clone();
+            let (tx, rx) = channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(paths::run_elevated(&exe, args));
+            });
+            self.tdr.1 = Some(rx);
+        } else if run.is_some() {
+            self.say(self.t("m_no_layer"), Kind::Warning);
+        }
+    }
+
     fn page_tools(&mut self, ui: &mut egui::Ui) {
-        let keys = ["b_open", "b_zip", "b_clear", "b_reset", "b_check", "b_import"];
+        let keys = ["b_open", "b_zip", "b_clear", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset"];
         let bw = keys.iter().map(|k| ui.fonts_mut(|f| f.layout_no_wrap(self.t(k).to_owned(), body(), c::TEXT).size().x) + 36.0).fold(120.0, f32::max);
         let layer = self.root.layer.clone();
         head(ui, self.t("grp_files"), true);
@@ -2324,6 +2412,7 @@ impl App {
             }
         });
         self.cache_folder_card(ui, bw);
+        self.tdr_card(ui, bw);
         head(ui, self.t("grp_launcher"), false);
         card(ui, self.t("t_reset"), self.t("t_reset_note"), true, |ui| {
             if button(ui, self.t("b_reset"), false, bw, 32.0).clicked() {

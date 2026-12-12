@@ -263,6 +263,53 @@ pub fn end_processes(pids: &[u32]) -> Vec<u32> {
     left
 }
 
+/// Windows' GPU timeout, `TdrDelay` (seconds), as the registry has it now: `None` where it is not
+/// set (Windows' default, 2 s). Read with no rights needed; Windows uses a change after a restart.
+pub fn tdr_delay() -> Option<u32> {
+    use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
+    let (key, name) = (wide(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"), wide("TdrDelay"));
+    let mut value = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: terminated strings; a DWORD's room, its size given.
+    let status = unsafe {
+        RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut value).cast(), &mut size)
+    };
+    (status == 0).then_some(value)
+}
+
+/// Runs `exe` with `args` as Administrator (Windows asks the user), with no window, and waits for
+/// it: its exit code, or `None` where it did not run (the question declined, or no program).
+pub fn run_elevated(exe: &Path, args: &str) -> Option<u32> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    let (verb, file, params) = (wide("runas"), wide(&exe.display().to_string()), wide(args));
+    let dir = exe.parent().map(|d| wide(&d.display().to_string()));
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: verb.as_ptr(),
+        lpFile: file.as_ptr(),
+        lpParameters: params.as_ptr(),
+        lpDirectory: dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()),
+        nShow: SW_HIDE,
+        ..Default::default()
+    };
+    // SAFETY: a sized structure of terminated strings that outlive the call; the process handle
+    // it gives is waited on and closed.
+    unsafe {
+        if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
+            return None;
+        }
+        WaitForSingleObject(info.hProcess, INFINITE);
+        let mut code = 1u32;
+        GetExitCodeProcess(info.hProcess, &mut code);
+        CloseHandle(info.hProcess);
+        Some(code)
+    }
+}
+
 /// Opens `target` (a page's address, a folder) the way Explorer would.
 pub fn open(target: &str) {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
