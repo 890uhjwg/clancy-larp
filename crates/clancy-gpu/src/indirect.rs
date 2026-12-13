@@ -347,7 +347,21 @@ fn make() -> windows::core::Result<Clamp> {
 }
 
 fn make_for(device: &ID3D12Device) -> windows::core::Result<Clamp> {
-    make_from(device, SOURCE)
+    if parts() == SPLIT {
+        return make_from(device, SOURCE);
+    }
+    let source = SOURCE.replace(SPLIT_LINE, &format!("static const uint SPLIT = {};", parts()));
+    debug_assert_ne!(source, SOURCE);
+    make_from(device, &source)
+}
+
+/// The source's line that sets its parts, [`SPLIT`] of them.
+const SPLIT_LINE: &str = "static const uint SPLIT = 2;";
+
+/// The parts [`bound_split`] makes of a dispatch now: [`SPLIT`], or
+/// [`PARTS_MOST`] with `CLANCY_INDIRECT_PARTS`.
+pub(crate) fn parts() -> u32 {
+    if crate::perf_flags::indirect_parts() { PARTS_MOST } else { SPLIT }
 }
 
 /// The clamp compiled from `source`.
@@ -445,6 +459,9 @@ fn validate_layout(
 /// The parts [`bound_split`] makes of a dispatch, the most groups of each,
 /// and the bytes between them.
 pub(crate) const SPLIT: u32 = 2;
+/// The parts with `CLANCY_INDIRECT_PARTS` ([`parts`]): 524,280 groups, a
+/// final gather up to 5120x2880; under the clamp's 2^20 groups.
+pub(crate) const PARTS_MOST: u32 = 8;
 pub(crate) const PART: u32 = 65_535;
 pub(crate) const PART_BYTES: u64 = 12;
 
@@ -463,7 +480,7 @@ pub(crate) fn bound_split(list: &HostList, src: (&ID3D12Resource, u64)) -> Optio
     let spec = (2, 12, 1);
     validate_layout(spec, src.1, None)?;
     let (c, budget) = (clamp()?, list.budget()?);
-    let bytes = u64::from(SPLIT) * PART_BYTES;
+    let bytes = u64::from(parts()) * PART_BYTES;
     let (dst, at) = list.indirect_slot(bytes)?;
     clamp_into_at(list, c, (&dst, at), budget, src, None, spec, IN_PARTS).then_some((dst, at))
 }
@@ -793,10 +810,11 @@ mod clamp_shader_tests {
     use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
     use windows::core::{Interface, PCSTR, s};
 
-    use super::{IN_PARTS, SOURCE, make_for, record_clamp_at};
+    use super::{IN_PARTS, SOURCE, SPLIT_LINE, make_for, record_clamp_at};
 
     #[test]
     fn clamp_shader_compiles_and_uses_group_aggregated_atomics() {
+        assert!(SOURCE.contains(SPLIT_LINE), "the parts line CLANCY_INDIRECT_PARTS replaces");
         assert!(SOURCE.contains("InterlockedAdd(budget[6], n, was)"));
         assert!(SOURCE.contains("InterlockedAdd(budget[5], changed_count, was)"));
         assert!(!SOURCE.contains("InterlockedAdd(budget[6], 1u"));
