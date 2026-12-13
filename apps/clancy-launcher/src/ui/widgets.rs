@@ -249,6 +249,23 @@ pub(super) fn button(ui: &mut egui::Ui, s: &str, primary: bool, min_width: f32, 
 }
 
 /// An information bar (`warn`: the warning's colour and glyph).
+/// A key cap (a key's name on a rounded key), clicked to change it; `waiting` lights it.
+pub(super) fn keycap(ui: &mut egui::Ui, s: &str, waiting: bool, known: bool) -> egui::Response {
+    let font = strong();
+    let w = ui.fonts_mut(|f| f.layout_no_wrap(s.to_owned(), font.clone(), c::TEXT).size().x).max(30.0) + 22.0;
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let p = ui.painter();
+    let fill = if resp.hovered() { c::FIELD_HOVER } else { c::FIELD };
+    p.rect_filled(r, CornerRadius::same(7), fill);
+    // The key's lower edge, as on a real key.
+    p.hline(r.left() + 4.0..=r.right() - 4.0, r.bottom() - 0.5, Stroke::new(1.0, c::FIELD_LINE));
+    if waiting {
+        p.rect_stroke(r, CornerRadius::same(7), Stroke::new(1.5, c::ACCENT), StrokeKind::Inside);
+    }
+    paint_text(ui, r.center(), Align2::CENTER_CENTER, s, font, if known { c::TEXT } else { c::DIM });
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 pub(super) fn banner(ui: &mut egui::Ui, s: &str, warn: bool) {
     egui::Frame::new().fill(c::FIELD).corner_radius(CornerRadius::same(10)).inner_margin(egui::Margin { left: 44, right: 16, top: 12, bottom: 12 }).show(ui, |ui| {
         ui.set_width(ui.available_width());

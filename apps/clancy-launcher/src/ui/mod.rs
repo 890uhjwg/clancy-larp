@@ -15,7 +15,7 @@ use crate::settings::Settings;
 use crate::system::{self, Hardware, RES_SIZES};
 use crate::texts::{Lang, fmt, text};
 use crate::update::{self, Progress, Release};
-use crate::{nativekeys, deps, donors, mods, optiscaler, options, play, services};
+use crate::{keymap, nativekeys, deps, donors, mods, optiscaler, options, play, services};
 
 mod brand;
 mod theme;
@@ -60,8 +60,9 @@ enum Work {
     MoveCache(PathBuf, PathBuf),
     /// OptiScaler (or MFG Unlocker) installed in `bin`; NVIDIA Streamline fetched first (`true`).
     OptiScaler(optiscaler::Part, bool),
-    /// The native keyboard and mouse controls set up in the game's folder (`true`) or taken out.
-    NativeKeys(bool),
+    /// The native keyboard and mouse controls set up in the game's folder (`true`) or taken out;
+    /// the second: set up by themselves (said only if it failed).
+    NativeKeys(bool, bool),
 }
 
 struct Task {
@@ -158,6 +159,11 @@ pub struct App {
     /// The native keyboard and mouse controls were set up once by themselves this session (or
     /// tried): not again until the player asks.
     keys_tried: bool,
+    /// The key editor waiting for a key for this function of `keymap::FUNCTIONS`, and whether
+    /// every key was up since (so the click that started it is not taken).
+    key_wait: Option<(usize, bool)>,
+    /// What the key editor's last change did.
+    key_note: String,
     /// The Game and mods page's tab: 0 the game's options, 1 the mods.
     game_tab: usize,
     /// The Support page shows the advanced options.
@@ -228,6 +234,8 @@ impl App {
             donors: (String::new(), None),
             preparing: None,
             keys_tried: false,
+            key_wait: None,
+            key_note: String::new(),
             game_tab: 0,
             advanced_open: false,
             root,
@@ -1042,7 +1050,7 @@ impl App {
                     let _ = tx.send(result.map_err(told));
                 });
             }
-            Work::NativeKeys(on) => {
+            Work::NativeKeys(on, _) => {
                 let on = *on;
                 let game = PathBuf::from(self.s.get("game_dir").trim());
                 std::thread::spawn(move || {
@@ -1063,7 +1071,7 @@ impl App {
             // changed bindings); one the player set up by hand is left as it is.
             let ours = self.s.get("native_keys_version");
             if !nativekeys::installed(Path::new(self.s.get("game_dir").trim())) || (!ours.is_empty() && ours != nativekeys::VERSION) {
-                self.start_task(Work::NativeKeys(true));
+                self.start_task(Work::NativeKeys(true, true));
             }
         }
         // The shaders' preparation: said when the game it started has left.
@@ -1138,10 +1146,12 @@ impl App {
                         (_, Err(e)) => self.say(fmt(self.t("m_os_failed"), &[&e]), Kind::Warning),
                     }
                 }
-                (Some(Work::NativeKeys(on)), result) => match result {
+                (Some(Work::NativeKeys(on, quiet)), result) => match result {
                     Ok(_) if on => {
                         self.s.set("native_keys_version", nativekeys::VERSION);
-                        self.say(fmt(self.t("m_keys_done"), &[nativekeys::VERSION]), Kind::Info);
+                        if !quiet {
+                            self.say(fmt(self.t("m_keys_done"), &[nativekeys::VERSION]), Kind::Info);
+                        }
                     }
                     Ok(_) => {
                         self.s.set("native_keys_version", "");

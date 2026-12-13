@@ -9,7 +9,9 @@
 //!   writes its key icons and its `truekeys.ini` (a newer version keeps the player's changed
 //!   lines), and its uninstall puts the game's files back.
 //! - With it in the game's folder, Clancy's own keyboard and mouse to controller mapping is off
-//!   for the game (`play`'s `CLANCY_CONTROLS=pad`): the two would answer the same keys.
+//!   for the game (`play`'s `CLANCY_CONTROLS=pad`): the two would answer the same keys. What the
+//!   layer sends as a pad is then only a real controller's, so the file's `host_pad` is `keep`
+//!   (its default, `ignore`, would drop the controller).
 
 use std::path::{Path, PathBuf};
 
@@ -125,7 +127,14 @@ pub fn install(bin: &Path, game: &Path, progress: &Progress) -> Result<Vec<Strin
     if let Ok(mut p) = progress.lock() {
         *p = format!("truekeys {VERSION}: installing");
     }
-    run(bin, game, "--install")
+    let lines = run(bin, game, "--install")?;
+    let ini = game.join(INI);
+    let text = std::fs::read_to_string(&ini).with_context(|| format!("reading {}", ini.display()))?;
+    let kept = crate::keymap::set_option(&text, "host_pad", "keep");
+    if kept != text {
+        std::fs::write(&ini, kept).with_context(|| format!("writing {}", ini.display()))?;
+    }
+    Ok(lines)
 }
 
 /// Takes it out of the game's folder `game`, the game's files back; the installer's lines.

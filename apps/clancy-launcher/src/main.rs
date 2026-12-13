@@ -9,6 +9,7 @@
 
 mod deps;
 mod donors;
+mod keymap;
 mod mods;
 mod nativekeys;
 mod optiscaler;
