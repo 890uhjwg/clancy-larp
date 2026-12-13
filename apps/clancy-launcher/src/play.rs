@@ -744,9 +744,12 @@ fn stream_budget(value: &str) -> Option<u32> {
 
 /// Writes the game's files (where the title id is known) and starts `clancy.exe` with the
 /// environment, its output into `logs\play.log` and `logs\play-out.log`, no console window.
-pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<()> {
+/// Starts the game with the choices `s`. Ok: the game's settings files that could not be
+/// written, each with why (none: all were); the game starts with those as they were.
+pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<Vec<String>> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut unwritten = Vec::new();
     for d in ["data", "cache", "logs"] {
         std::fs::create_dir_all(layer.home.join(d))?;
     }
@@ -786,14 +789,13 @@ pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<()> {
                 crate::options::set_values(&controls_ini, &to_write("controls", &controls, &before, &crate::options::read_text(&controls_ini))),
             ),
         ];
-        let mut all = true;
         for (name, r) in wrote {
             if let Err(e) = r {
                 eprintln!("{name} not written, the game takes it as it is: {e}");
-                all = false;
+                unwritten.push(format!("{name} ({e})"));
             }
         }
-        if all {
+        if unwritten.is_empty() {
             std::fs::write(&kept, written_text(&file, &menu, &controls))?;
         }
     }
@@ -813,7 +815,7 @@ pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<()> {
         cmd.env(k, v);
     }
     cmd.spawn()?;
-    Ok(())
+    Ok(unwritten)
 }
 
 #[cfg(test)]

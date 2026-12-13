@@ -392,6 +392,20 @@ impl App {
         text(self.lang, key)
     }
 
+    /// The choices kept in `launcher.ini`. One that cannot be written (a folder Windows'
+    /// Controlled folder access or OneDrive guards, a read-only file) is said once a session:
+    /// before, the choices were lost at the next start with nothing said.
+    fn save_choices(&mut self) {
+        static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let ini = self.root.ini();
+        if let Err(e) = self.s.save(&ini)
+            && !SAID.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            self.say(fmt(self.t("m_choices_not_saved"), &[&ini.display().to_string(), &e.to_string()]), Kind::Warning);
+        }
+        self.saved = self.s.clone();
+    }
+
     /// A note (OK) shown after the ones before it.
     fn say(&mut self, text: impl Into<String>, kind: Kind) {
         self.say_then(text, kind, Then::Nothing);
@@ -698,8 +712,7 @@ impl App {
         }
         // Kept at once: a launcher closed by force or by a crash would ask about it again.
         self.s.set("crash_seen", crash.when.to_string());
-        let _ = self.s.save(&self.root.ini());
-        self.saved = self.s.clone();
+        self.save_choices();
         let mut what = crash.what.clone();
         if what.chars().count() > 300 {
             what = what.chars().take(300).collect::<String>() + "...";
@@ -1004,10 +1017,13 @@ impl App {
             self.say_then(fmt(self.t("m_rebar"), &[self.t("rebar_tip")]), Kind::Info, Then::Play(7));
             return;
         }
-        let _ = self.s.save(&self.root.ini());
-        self.saved = self.s.clone();
+        self.save_choices();
         match play::start(&self.s, &layer) {
-            Ok(()) => {
+            // Choices that did not reach the game are said, and the launcher stays to say it.
+            Ok(unwritten) if !unwritten.is_empty() => {
+                self.say(fmt(self.t("m_game_not_written"), &[&unwritten.join(", ")]), Kind::Warning);
+            }
+            Ok(_) => {
                 if self.s.on("close_on_play") {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -2597,8 +2613,7 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         if self.s != self.saved {
-            let _ = self.s.save(&self.root.ini());
-            self.saved = self.s.clone();
+            self.save_choices();
         }
     }
 }
