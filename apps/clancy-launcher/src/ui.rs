@@ -15,7 +15,7 @@ use crate::settings::Settings;
 use crate::system::{self, Hardware, RES_SIZES};
 use crate::texts::{Lang, fmt, text};
 use crate::update::{self, Progress, Release};
-use crate::{deps, mods, optiscaler, options, play, services};
+use crate::{deps, donors, mods, optiscaler, options, play, services};
 
 mod ui_colors {
     use eframe::egui::Color32;
@@ -294,6 +294,9 @@ pub struct App {
     /// Windows' GPU timeout as last read (`None` inside: not set, 2 s), and the answer of the
     /// Administrator run that changes it, while it runs (on a thread of its own).
     tdr: (Option<Option<u32>>, Option<Receiver<Option<u32>>>),
+    /// The supporters' running line of the side bar (empty: none to show), and the list being
+    /// fetched (on a thread of its own, once, beside the update check).
+    donors: (String, Option<Receiver<Vec<donors::Donor>>>),
 }
 
 /// The Game options page's state: F10's catalogue (asked of `clancy.exe` once a language) and
@@ -355,6 +358,7 @@ impl App {
             opts: OptionsView::default(),
             running: (None, Vec::new()),
             tdr: (None, None),
+            donors: (String::new(), None),
             root,
         };
         app.take_f10_changes();
@@ -604,6 +608,11 @@ impl App {
         self.offer_crash();
         if self.s.get("update_check") == "on" {
             self.start_check();
+            let (tx, rx) = channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(donors::fetch().unwrap_or_default());
+            });
+            self.donors.1 = Some(rx);
         }
         ctx.request_repaint();
     }
@@ -1141,6 +1150,11 @@ impl App {
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.donors.1
+            && let Ok(list) = rx.try_recv()
+        {
+            self.donors = (donors::ticker(&list), None);
+        }
         if let Some(rx) = &self.hw_rx
             && let Ok(hw) = rx.try_recv()
         {
@@ -1513,6 +1527,28 @@ impl App {
         // more. Left out where the window is too short for it below the pages.
         let below = rect.top() + 14.0 + 48.0 * PAGES.len() as f32 + 12.0;
         let r = Rect::from_min_size(pos2(rect.left() + 16.0, rect.bottom() - 16.0 - 36.0), vec2(rect.width() - 33.0, 36.0));
+        // Above it, the supporters' names, amounts and messages running right to left (the list
+        // the project publishes; nothing when it could not be read). It opens the page too.
+        let strip = Rect::from_min_size(pos2(r.left(), r.top() - 8.0 - 20.0), vec2(r.width(), 20.0));
+        if !self.donors.0.is_empty() && strip.top() >= below {
+            let resp = ui.interact(strip, ui.scope_id().with("donors"), Sense::click());
+            let text = format!("{}          ", self.donors.0);
+            let galley = ui.fonts_mut(|f| f.layout_no_wrap(text, small(), if resp.hovered() { c::TEXT } else { c::NAV_TEXT }));
+            let width = galley.size().x.max(1.0);
+            // About 30 points a second; still while the pointer rests on it, so it can be read.
+            let t = ui.ctx().input(|i| i.time) as f32;
+            let shift = if resp.hovered() { 0.0 } else { (t * 30.0) % width };
+            let p = ui.painter().with_clip_rect(strip);
+            let y = strip.center().y - galley.size().y / 2.0;
+            p.galley(pos2(strip.left() - shift, y), galley.clone(), c::NAV_TEXT);
+            p.galley(pos2(strip.left() - shift + width, y), galley, c::NAV_TEXT);
+            if resp.on_hover_text(self.t("donors_tip")).clicked() {
+                paths::open(paths::DONATE_URL);
+            }
+            if ui.ctx().input(|i| i.focused) {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+            }
+        }
         if r.top() >= below {
             let resp = ui.interact(r, ui.scope_id().with("donate"), Sense::click());
             let p = ui.painter();
