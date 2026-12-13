@@ -57,6 +57,11 @@ impl App {
         } else if !up.ends_with(" native") && up != "game taa" {
             banner(ui, self.t("upscaling_note"), false);
         }
+        // Frame generation on a card of 8 GB or less: its own frames take memory the card has
+        // little of (players' 8 GB cards that lost the device were at or past their budget).
+        if self.s.get("frame_generation") != "off" && self.hw.as_ref().is_some_and(|h| h.vram_gb > 0.0 && h.vram_gb < 9.0) {
+            banner(ui, self.t("fg_small_card"), true);
+        }
         head(ui, self.t("grp_memory"), false);
         self.picker_card(ui, "texture_detail", "texture", "texture_note", true);
         self.picker_card(ui, "stream_budget", "budget", "budget_note", true);

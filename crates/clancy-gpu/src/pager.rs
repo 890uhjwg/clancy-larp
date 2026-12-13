@@ -272,7 +272,10 @@ fn auto_stream_budget(asked: u64, process_budget: u64, physical: u64, sized: boo
 
 /// The automatic pool budget of a card under 7 GiB (6 GB cards), in MB.
 const AUTO_SMALL_MB: u64 = 2300;
-/// The automatic pool budget of a card from 7 to 10 GiB (8 GB cards), in MB.
+/// The automatic pool budget of a card from 7 to 10 GiB (8 GB cards), in MB. 2500 was measured
+/// against it for 1.8.4 (`--card-budget 7178`, two runs of each): 37 and 47 million hand-outs
+/// refused in 5 minutes against none to 4,839, the 99th percentile frame 47 and 54 ms against 33
+/// and 29, and the card's use no lower (the layer's other pools take what the pool gives up).
 const AUTO_MEDIUM_MB: u64 = 2800;
 
 /// Whether the automatic budget is sized by the card ([`auto_stream_budget`]): on unless

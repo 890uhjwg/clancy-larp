@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// A time taken as minutes and seconds (`3:07`).
+pub(super) fn clock(d: std::time::Duration) -> String {
+    let s = d.as_secs();
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
 pub(super) fn paint_text(ui: &egui::Ui, pos: egui::Pos2, anchor: Align2, s: &str, font: FontId, color: Color32) -> Rect {
     ui.painter().text(pos, anchor, s, font, color)
 }

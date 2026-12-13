@@ -358,10 +358,48 @@ fn make_for(device: &ID3D12Device) -> windows::core::Result<Clamp> {
 /// The source's line that sets its parts, [`SPLIT`] of them.
 const SPLIT_LINE: &str = "static const uint SPLIT = 2;";
 
-/// The parts [`bound_split`] makes of a dispatch now: [`SPLIT`], or
-/// [`PARTS_MOST`] with `CLANCY_INDIRECT_PARTS`.
+/// The parts [`bound_split`] makes of a dispatch now: with `CLANCY_INDIRECT_PARTS` as many as
+/// the title's output size needs ([`parts_for`]), else [`SPLIT`]. Fixed for the run (the clamp
+/// is compiled with it). Each part is an execution of its own, even an empty one: 8 at a 2560x1440
+/// output cost 3 ms at the 99th percentile frame against 2 (two runs of each).
 pub(crate) fn parts() -> u32 {
-    if crate::perf_flags::indirect_parts() { PARTS_MOST } else { SPLIT }
+    if !crate::perf_flags::indirect_parts() {
+        return SPLIT;
+    }
+    static PARTS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *PARTS.get_or_init(|| {
+        let output = clancy_core::OUTPUT_SIZE.get().copied();
+        let parts = parts_for(output);
+        tracing::info!(parts, ?output, "indirect dispatches in parts: as many as the output size needs (CLANCY_INDIRECT_PARTS)");
+        parts
+    })
+}
+
+/// The parts the title's final gather of indirect light needs over an output of `size`: it asks
+/// 8 groups for each 16x16 tile, [`PART`] groups a part; at least [`SPLIT`], at most
+/// [`PARTS_MOST`], and that where the size is not known.
+fn parts_for(size: Option<(u32, u32)>) -> u32 {
+    let Some((width, height)) = size else {
+        return PARTS_MOST;
+    };
+    let groups = 8 * u64::from(width.div_ceil(16)) * u64::from(height.div_ceil(16));
+    u32::try_from(groups.div_ceil(u64::from(PART))).map_or(PARTS_MOST, |n| n.clamp(SPLIT, PARTS_MOST))
+}
+
+#[cfg(test)]
+mod parts_tests {
+    use super::*;
+
+    #[test]
+    fn the_parts_follow_the_output_size() {
+        assert_eq!(parts_for(Some((1920, 1080))), 2);
+        assert_eq!(parts_for(Some((2560, 1440))), 2);
+        assert_eq!(parts_for(Some((3440, 1440))), 3);
+        assert_eq!(parts_for(Some((3840, 2160))), 4);
+        assert_eq!(parts_for(Some((5120, 2880))), 8);
+        assert_eq!(parts_for(Some((7680, 4320))), 8);
+        assert_eq!(parts_for(None), 8);
+    }
 }
 
 /// The clamp compiled from `source`.

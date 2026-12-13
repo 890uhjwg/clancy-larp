@@ -68,6 +68,15 @@ impl App {
                 act = "cache";
             }
         });
+        let preparing = self.preparing.as_ref().map(|(_, began)| clock(began.elapsed()));
+        card(ui, self.t("t_prepare"), self.t("t_prepare_note"), self.preparing.is_none() && self.task.is_none(), |ui| {
+            if button(ui, self.t("b_prepare"), false, bw, 32.0).clicked() {
+                act = "prepare";
+            }
+        });
+        if let Some(took) = preparing {
+            banner(ui, &fmt(self.t("m_preparing"), &[&took]), false);
+        }
         self.cache_folder_card(ui, bw);
         self.tdr_card(ui, bw);
         head(ui, self.t("grp_launcher"), false);
@@ -181,6 +190,7 @@ impl App {
             "reset" => self.ask(self.t("m_reset"), Kind::Question, Then::Reset),
             "page" => paths::open(paths::REPO_URL),
             "donate" => paths::open(paths::DONATE_URL),
+            "prepare" => self.prepare_shaders(),
             "pix" => {
                 ui.ctx().copy_text(paths::PIX_CODE.to_owned());
                 self.say(self.t("m_pix_copied"), Kind::Info);
