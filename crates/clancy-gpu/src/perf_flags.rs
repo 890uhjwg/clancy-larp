@@ -34,10 +34,10 @@ pub(crate) fn copy_slab() -> bool {
     env_bool(&ON, "CLANCY_COPY_SLAB", "owned host copies placed together in shared heaps")
 }
 
-/// An indirect dispatch the host runs in parts goes in eight parts of
-/// 65,535 groups in x (524,280 groups) in place of two (131,070)
-/// (`CLANCY_INDIRECT_PARTS`, on by default, `=0` for two; `crate::indirect`
-/// `parts`). The title's final gather of indirect light asks 8 groups
+/// An indirect dispatch the host runs in parts goes in as many parts of
+/// 65,535 groups in x as the output size needs, up to eight (524,280
+/// groups), in place of two (131,070) (`CLANCY_INDIRECT_PARTS`, on by
+/// default, `=0` for two; `crate::indirect` `parts`). The title's final gather of indirect light asks 8 groups
 /// for each 16x16 tile of its render size: 115,200 at 2560x1440, 154,800
 /// at 3440x1440, 259,200 at 3840x2160. Past two parts the clamp ran 65,535
 /// of them, and the tiles past those kept what they showed before.
