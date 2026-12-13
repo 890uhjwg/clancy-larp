@@ -1,7 +1,7 @@
 //! The Clancy launcher (`Clancy Launcher.exe`): what `launcher.ps1` did, as a native window with
 //! no script behind it.
 //!
-//! Arguments: `--lang en|pt` (the launcher's language, over `launcher.ini`); `--page 0..6` (the
+//! Arguments: `--lang en|pt` (the launcher's language, over `launcher.ini`); `--page 0..4` (the
 //! page it opens on); `--dry-run` (no window: prints what PLAY would write and start, to the
 //! console it was started from); `--update` (no window: what the update button does, told
 //! there); `--get-deps` (no window: the DLLs a new folder is offered, fetched and checked).

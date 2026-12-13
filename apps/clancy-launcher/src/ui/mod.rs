@@ -17,6 +17,7 @@ use crate::texts::{Lang, fmt, text};
 use crate::update::{self, Progress, Release};
 use crate::{deps, donors, mods, optiscaler, options, play, services};
 
+mod brand;
 mod theme;
 mod widgets;
 mod frame;
@@ -28,21 +29,19 @@ mod page_options;
 mod page_advanced;
 mod page_mods;
 mod page_tools;
+mod pages;
 
 use theme::*;
 pub use theme::{fonts, style, window_icon};
 use widgets::*;
 
 /// The pages: id, text key, glyph.
-const PAGES: [(&str, &str, char); 8] = [
-    ("game", "tab_game", '\u{E7FC}'),
-    ("display", "tab_display", '\u{E7F4}'),
-    ("quality", "tab_quality", '\u{E91B}'),
+const PAGES: [(&str, &str, char); 5] = [
+    ("home", "tab_home", '\u{E80F}'),
+    ("graphics", "tab_graphics", '\u{E7F4}'),
     ("controls", "tab_controls", '\u{E962}'),
-    ("options", "tab_options", '\u{E713}'),
-    ("advanced", "tab_advanced", '\u{E9E9}'),
-    ("mods", "tab_mods", '\u{EA86}'),
-    ("tools", "tab_tools", '\u{E90F}'),
+    ("game_mods", "tab_game_mods", '\u{E7FC}'),
+    ("support", "tab_support", '\u{E90F}'),
 ];
 
 enum Check {
@@ -154,6 +153,10 @@ pub struct App {
     donors: (String, Option<Receiver<Vec<donors::Donor>>>),
     /// The game started to prepare its shaders (Tools), while it runs, and when it started.
     preparing: Option<(std::process::Child, std::time::Instant)>,
+    /// The Game and mods page's tab: 0 the game's options, 1 the mods.
+    game_tab: usize,
+    /// The Support page shows the advanced options.
+    advanced_open: bool,
 }
 
 /// The Game options page's state: F10's catalogue (asked of `clancy.exe` once a language) and
@@ -186,7 +189,9 @@ impl App {
         let first_open = !root.ini().is_file();
         let s = Settings::load(&root.ini());
         let lang = Self::lang_of(lang_arg.as_deref().unwrap_or(s.get("ui_language")));
-        let page = page_arg.filter(|&p| p < PAGES.len()).unwrap_or_else(|| PAGES.iter().position(|p| p.0 == s.get("last_tab")).unwrap_or(0));
+        let last = s.get("last_tab");
+        let last = pages::page_of_old(last).unwrap_or(last);
+        let page = page_arg.filter(|&p| p < PAGES.len()).unwrap_or_else(|| PAGES.iter().position(|p| p.0 == last).unwrap_or(0));
         let layer = root.layer.clone();
         let (tx, rx) = channel();
         std::thread::spawn(move || {
@@ -217,6 +222,8 @@ impl App {
             tdr: (None, None),
             donors: (String::new(), None),
             preparing: None,
+            game_tab: 0,
+            advanced_open: false,
             root,
         };
         app.take_f10_changes();
@@ -1164,7 +1171,7 @@ impl App {
         let mut play = false;
         ctx.input(|i| {
             if i.modifiers.ctrl && !i.modifiers.alt {
-                let keys = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8];
+                let keys = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5];
                 for (n, k) in keys.iter().enumerate() {
                     if i.key_pressed(*k) {
                         self.page = n;
@@ -1206,21 +1213,18 @@ impl eframe::App for App {
                 egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 24, top: 12, bottom: 12 }).show(ui, |ui| {
                     ui.set_width((ui.available_width()).max(360.0));
                     match self.page {
-                        0 => self.page_game(ui),
-                        1 => self.page_display(ui),
-                        2 => self.page_quality(ui),
-                        3 => self.page_controls(ui),
-                        4 => self.page_options(ui),
-                        5 => self.page_advanced(ui),
-                        6 => self.page_mods(ui),
-                        _ => self.page_tools(ui),
+                        0 => self.page_home(ui),
+                        1 => self.page_graphics(ui),
+                        2 => self.page_controls(ui),
+                        3 => self.page_game_mods(ui),
+                        _ => self.page_support(ui),
                     }
                 });
             });
         });
         self.s.set("last_tab", PAGES[self.page].0);
         // The mods folders read again when the Mods page is next shown.
-        if PAGES[self.page].0 != "mods" {
+        if PAGES[self.page].0 != "game_mods" || self.game_tab != 1 {
             self.mods_view = None;
         }
         if enter && self.root.layer.is_some() {

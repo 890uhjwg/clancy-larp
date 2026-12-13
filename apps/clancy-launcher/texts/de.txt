@@ -1,6 +1,8 @@
 # The launcher's texts in Deutsch: one "key = text" a line, sorted by key.
 # In a text, \n is a new line and \\ a backslash; {0}, {1}... are filled in by the launcher.
 # A key missing here shows in English.
+adv_show = Erweiterte Optionen anzeigen
+adv_show_note = Diagnose, Audio, Wetter, Raytracing, Pipelines, Prozessorpriorität und zusätzliche Variablen. Lassen Sie sie, wie sie sind, außer man bittet Sie um eine Änderung.
 agility_missing = fehlt (erforderlich)
 all_pipes = Alle bekannten Pipelines beim Start erstellen
 all_pipes_note = Weniger Ruckler; langsamerer Start und mehr Speicherbedarf
@@ -307,9 +309,13 @@ tab_advanced = Erweitert
 tab_controls = Steuerung
 tab_display = Anzeige
 tab_game = Spiel
+tab_game_mods = Spiel und Mods
+tab_graphics = Grafik
+tab_home = Start
 tab_mods = Mods
 tab_options = Spieloptionen
 tab_quality = Qualität
+tab_support = Hilfe
 tab_tools = Werkzeuge
 texture = Texturdetail
 texture_note = Niedriger: für Karten mit 8-10 GB

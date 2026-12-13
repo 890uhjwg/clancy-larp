@@ -1,6 +1,8 @@
 # The launcher's texts in Русский: one "key = text" a line, sorted by key.
 # In a text, \n is a new line and \\ a backslash; {0}, {1}... are filled in by the launcher.
 # A key missing here shows in English.
+adv_show = Показать расширенные настройки
+adv_show_note = Диагностика, звук, погода, трассировка лучей, конвейеры, приоритет процессора и дополнительные переменные. Не меняйте их, если вас об этом не попросили.
 agility_missing = отсутствует (обязательно)
 all_pipes = Создавать все известные пайплайны при запуске
 all_pipes_note = Меньше подтормаживаний; дольше запуск и больше памяти
@@ -307,9 +309,13 @@ tab_advanced = Дополнительно
 tab_controls = Управление
 tab_display = Экран
 tab_game = Игра
+tab_game_mods = Игра и моды
+tab_graphics = Графика
+tab_home = Главная
 tab_mods = Моды
 tab_options = Настройки игры
 tab_quality = Качество
+tab_support = Поддержка
 tab_tools = Инструменты
 texture = Детализация текстур
 texture_note = Ниже: для видеокарт с 8-10 GB

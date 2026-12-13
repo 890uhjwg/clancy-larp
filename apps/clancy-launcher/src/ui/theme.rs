@@ -5,36 +5,38 @@ use std::sync::Arc;
 use eframe::egui::{self, CornerRadius, FontFamily, FontId, Stroke, vec2};
 
 pub(super) mod ui_colors {
+    //! The brand kit's palette: charcoal and panel greys, paper for text, muted grey for what
+    //! is secondary, signal red for what acts (deep red pressed).
     use eframe::egui::Color32;
-    pub const BASE: Color32 = Color32::from_rgb(14, 14, 14);
-    pub const SIDE: Color32 = Color32::from_rgb(18, 18, 18);
-    pub const PAGE: Color32 = Color32::from_rgb(22, 22, 22);
-    pub const CARD: Color32 = Color32::from_rgb(30, 30, 30);
-    pub const CARD_LINE: Color32 = Color32::from_rgb(44, 44, 44);
-    pub const FIELD: Color32 = Color32::from_rgb(40, 40, 40);
-    pub const FIELD_HOVER: Color32 = Color32::from_rgb(52, 52, 52);
-    pub const FIELD_DOWN: Color32 = Color32::from_rgb(34, 34, 34);
-    pub const FIELD_LINE: Color32 = Color32::from_rgb(70, 70, 70);
-    pub const FIELD_OFF: Color32 = Color32::from_rgb(33, 33, 33);
-    pub const TEXT: Color32 = Color32::from_rgb(237, 237, 237);
-    pub const SUB: Color32 = Color32::from_rgb(154, 154, 154);
-    pub const DIM: Color32 = Color32::from_rgb(122, 122, 122);
-    pub const WHITE: Color32 = Color32::from_rgb(255, 255, 255);
-    pub const LINE: Color32 = Color32::from_rgb(40, 40, 40);
-    pub const ACCENT: Color32 = Color32::from_rgb(200, 16, 46);
-    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(222, 36, 66);
-    pub const ACCENT_DOWN: Color32 = Color32::from_rgb(160, 12, 36);
-    pub const OFF: Color32 = Color32::from_rgb(58, 58, 58);
-    pub const FOCUS: Color32 = Color32::from_rgb(240, 72, 96);
+    pub const BASE: Color32 = Color32::from_rgb(0x0B, 0x0B, 0x0C);
+    pub const SIDE: Color32 = Color32::from_rgb(0x0F, 0x0F, 0x10);
+    pub const PAGE: Color32 = Color32::from_rgb(0x12, 0x12, 0x14);
+    pub const CARD: Color32 = Color32::from_rgb(0x17, 0x17, 0x19);
+    pub const CARD_LINE: Color32 = Color32::from_rgb(0x26, 0x26, 0x2A);
+    pub const FIELD: Color32 = Color32::from_rgb(0x22, 0x22, 0x25);
+    pub const FIELD_HOVER: Color32 = Color32::from_rgb(0x2C, 0x2C, 0x30);
+    pub const FIELD_DOWN: Color32 = Color32::from_rgb(0x1C, 0x1C, 0x1F);
+    pub const FIELD_LINE: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x3F);
+    pub const FIELD_OFF: Color32 = Color32::from_rgb(0x1D, 0x1D, 0x20);
+    pub const TEXT: Color32 = Color32::from_rgb(0xE8, 0xE1, 0xD6);
+    pub const SUB: Color32 = Color32::from_rgb(0xA3, 0x9E, 0x97);
+    pub const DIM: Color32 = Color32::from_rgb(0x77, 0x74, 0x77);
+    pub const WHITE: Color32 = Color32::from_rgb(0xFF, 0xFA, 0xF2);
+    pub const LINE: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x22);
+    pub const ACCENT: Color32 = Color32::from_rgb(0xE1, 0x26, 0x2F);
+    pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xEE, 0x3F, 0x48);
+    pub const ACCENT_DOWN: Color32 = Color32::from_rgb(0x9F, 0x17, 0x20);
+    pub const OFF: Color32 = Color32::from_rgb(0x3A, 0x38, 0x3A);
+    pub const FOCUS: Color32 = Color32::from_rgb(0xF0, 0x5A, 0x62);
     pub const GOOD: Color32 = Color32::from_rgb(102, 187, 106);
     pub const WARN: Color32 = Color32::from_rgb(230, 184, 0);
-    pub const BAD: Color32 = Color32::from_rgb(236, 76, 82);
-    pub const NAV_HOVER: Color32 = Color32::from_rgb(25, 25, 25);
-    pub const NAV_SEL: Color32 = Color32::from_rgb(32, 32, 32);
-    pub const NAV_TEXT: Color32 = Color32::from_rgb(186, 186, 186);
-    pub const NAV_HINT: Color32 = Color32::from_rgb(96, 96, 96);
-    pub const BANNER_TEXT: Color32 = Color32::from_rgb(206, 206, 206);
-    pub const KEYCAP: Color32 = Color32::from_rgb(80, 80, 80);
+    pub const BAD: Color32 = Color32::from_rgb(0xE1, 0x26, 0x2F);
+    pub const NAV_HOVER: Color32 = Color32::from_rgb(0x16, 0x16, 0x18);
+    pub const NAV_SEL: Color32 = Color32::from_rgb(0x1C, 0x1C, 0x1F);
+    pub const NAV_TEXT: Color32 = Color32::from_rgb(0xBD, 0xB6, 0xAC);
+    pub const NAV_HINT: Color32 = Color32::from_rgb(0x5E, 0x5B, 0x5E);
+    pub const BANNER_TEXT: Color32 = Color32::from_rgb(0xD8, 0xD1, 0xC6);
+    pub const KEYCAP: Color32 = Color32::from_rgb(0x4A, 0x48, 0x4A);
 }
 pub(super) use ui_colors as c;
 
@@ -156,7 +158,7 @@ pub(super) fn dark_title_bar() {
                 if DwmSetWindowAttribute(hwnd, 20, (&raw const on).cast(), 4) != 0 {
                     DwmSetWindowAttribute(hwnd, 19, (&raw const on).cast(), 4);
                 }
-                let caption: u32 = 0x000E_0E0E;
+                let caption: u32 = 0x000C_0B0B;
                 DwmSetWindowAttribute(hwnd, 35, (&raw const caption).cast(), 4);
             }
         }
@@ -166,27 +168,8 @@ pub(super) fn dark_title_bar() {
     unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), 0) };
 }
 
-/// The window's icon: the accent's rounded square with a white C (32 x 32).
+/// The window's icon: the brand kit's app icon, the mark on a charcoal rounded square.
 pub fn window_icon() -> egui::IconData {
-    let n = 32usize;
-    let mut rgba = vec![0u8; n * n * 4];
-    for y in 0..n {
-        for x in 0..n {
-            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            // A rounded square (radius 7).
-            let (cx, cy) = (fx.clamp(7.0, 25.0), fy.clamp(7.0, 25.0));
-            let inside = (fx - cx).powi(2) + (fy - cy).powi(2) <= 49.0;
-            if !inside {
-                continue;
-            }
-            let (dx, dy) = (fx - 16.0, fy - 16.0);
-            let r = (dx * dx + dy * dy).sqrt();
-            let angle = dy.atan2(dx).to_degrees();
-            let ring = (6.5..=10.5).contains(&r) && !(-40.0..=40.0).contains(&angle);
-            let i = (y * n + x) * 4;
-            let (cr, cg, cb) = if ring { (255, 255, 255) } else { (200, 16, 46) };
-            rgba[i..i + 4].copy_from_slice(&[cr, cg, cb, 255]);
-        }
-    }
-    egui::IconData { rgba, width: n as u32, height: n as u32 }
+    const N: usize = 64;
+    egui::IconData { rgba: super::brand::icon_rgba(N), width: N as u32, height: N as u32 }
 }

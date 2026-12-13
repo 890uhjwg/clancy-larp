@@ -31,12 +31,15 @@ impl App {
 
     pub(super) fn header(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
-        let brand = paint_text(ui, pos2(rect.left() + 20.0, rect.top() + 10.0), Align2::LEFT_TOP, "CLANCY", cond(25.0), c::TEXT);
+        // The mark, then the name beside it.
+        let mark = Rect::from_min_size(pos2(rect.left() + 18.0, rect.top() + 11.0), vec2(34.0, 40.0));
+        super::brand::paint_mark(ui.painter(), mark);
+        let brand = paint_text(ui, pos2(mark.right() + 12.0, rect.top() + 10.0), Align2::LEFT_TOP, "CLANCY", cond(25.0), c::TEXT);
         let (sub, color) = match &self.check {
             Check::New(r) => (format!("v{}  ·  {}", self.root.version, fmt(self.t("upd_banner"), &[&r.version_text()])), c::ACCENT),
             _ => (format!("v{}  ·  {}", self.root.version, self.t("subtitle")), c::SUB),
         };
-        paint_text(ui, pos2(rect.left() + 23.0, brand.bottom() - 4.0), Align2::LEFT_TOP, &sub, desc(), color);
+        paint_text(ui, pos2(brand.left() + 3.0, brand.bottom() - 4.0), Align2::LEFT_TOP, &sub, desc(), color);
         // The language, then the status pill to its left.
         let mut lang_value = self.lang.code().to_owned();
         let langs: Vec<String> = Lang::ALL.iter().map(|l| l.code().to_owned()).collect();

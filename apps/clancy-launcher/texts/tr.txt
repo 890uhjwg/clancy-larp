@@ -1,6 +1,8 @@
 # The launcher's texts in Türkçe: one "key = text" a line, sorted by key.
 # In a text, \n is a new line and \\ a backslash; {0}, {1}... are filled in by the launcher.
 # A key missing here shows in English.
+adv_show = Gelişmiş seçenekleri göster
+adv_show_note = Tanılama, ses, hava durumu, ışın izleme, ardışık düzenler, işlemci önceliği ve ek değişkenler. Değiştirmeniz istenmedikçe olduğu gibi bırakın.
 agility_missing = eksik (gerekli)
 all_pipes = Bilinen tüm ardışık düzenleri başlangıçta oluştur
 all_pipes_note = Daha az takılma; daha yavaş açılış ve daha fazla bellek
@@ -307,9 +309,13 @@ tab_advanced = Gelişmiş
 tab_controls = Kontroller
 tab_display = Ekran
 tab_game = Oyun
+tab_game_mods = Oyun ve modlar
+tab_graphics = Grafik
+tab_home = Ana sayfa
 tab_mods = Modlar
 tab_options = Oyun seçenekleri
 tab_quality = Kalite
+tab_support = Destek
 tab_tools = Araçlar
 texture = Doku ayrıntısı
 texture_note = Düşük: 8-10 GB kartlar için
