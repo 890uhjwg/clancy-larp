@@ -1,0 +1,76 @@
+//! The Quality page.
+
+use super::*;
+
+impl App {
+    pub(super) fn page_quality(&mut self, ui: &mut egui::Ui) {
+        let fsr = play::has_fsr(self.root.layer.as_ref());
+        ui.horizontal(|ui| {
+            ui.add_space(0.0);
+            ui.label(RichText::new(self.t("grp_aa").to_uppercase()).font(cond(11.5)).color(c::SUB));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                for (key, value, label) in [("pre_fps", "fsr performance", "v_fsr_performance"), ("pre_balanced", "fsr quality", "v_fsr_quality"), ("pre_best", "fsr native", "v_fsr_native")] {
+                    let sel = self.s.get("upscaler") == value && self.s.get("fsr_version") == "newest" && self.s.get("sharpening") == "default";
+                    let r = ui.add_enabled_ui(fsr, |ui| {
+                        egui::Button::new(RichText::new(self.t(key)).font(head_font(10.0)).color(if sel { c::TEXT } else { c::SUB }))
+                            .fill(c::FIELD)
+                            .stroke(Stroke::new(if sel { 1.5 } else { 1.0 }, if sel { c::ACCENT } else { c::FIELD_LINE }))
+                            .corner_radius(CornerRadius::same(5))
+                            .min_size(vec2(60.0, 30.0))
+                            .ui(ui)
+                    });
+                    if r.inner.on_hover_text(fmt(self.t("pre_tip"), &[self.t(label)])).clicked() {
+                        self.s.set("upscaler", value);
+                        self.s.set("fsr_version", "newest");
+                        self.s.set("sharpening", "default");
+                    }
+                }
+                ui.label(RichText::new(self.t("presets")).font(desc()).color(c::SUB));
+            });
+        });
+        ui.add_space(4.0);
+        self.picker_card(ui, "upscaler", "upscaler", "upscaler_note", true);
+        let uses_fsr = fsr && self.s.get("upscaler") != "game taa";
+        // Clancy's upscaler at PLAY (`play::menu_choices`): DLSS where its DLL is here, else the
+        // same mode by FSR; FSR where its DLLs are. Frame generation needs one of them: its inputs
+        // come with the upscaler's dispatch. DLSS alone is enough (1.7.7: it asked for FSR).
+        let dlss = play::has_dlss(self.root.layer.as_ref());
+        let chosen = self.s.get("upscaler").to_owned();
+        let upscaled = if chosen.starts_with("dlss ") { dlss || fsr } else { chosen.starts_with("fsr ") && fsr };
+        self.picker_card(ui, "fsr_version", "fsr_version", "fsr_version_note", uses_fsr);
+        self.picker_card(ui, "sharpening", "sharpening", "sharpening_note", upscaled);
+        self.picker_card(ui, "frame_generation", "framegen", "framegen_note", upscaled);
+        // DLSS frame generation's backend: Streamline only on an NVIDIA card with it fetched and
+        // DLSS's frames asked for; otherwise the picker is off and Clancy's own is used.
+        if self.has_nvidia {
+            let usable = play::streamline_usable(&self.s, self.root.layer.as_ref());
+            self.picker_card(ui, "fg_backend", "fg_backend", "fg_backend_note", usable);
+        }
+        let up = self.s.get("upscaler");
+        if !fsr && !dlss {
+            banner(ui, self.t("no_upscaler"), true);
+        } else if !upscaled && up != "game taa" {
+            banner(ui, self.t("no_fsr"), true);
+        } else if up.ends_with(" native") && self.s.get("console") == "series-s" {
+            // The Series S profile has no room for native size at boot: PLAY makes it quality.
+            banner(ui, self.t("native_series_s"), true);
+        } else if !up.ends_with(" native") && up != "game taa" {
+            banner(ui, self.t("upscaling_note"), false);
+        }
+        head(ui, self.t("grp_memory"), false);
+        self.picker_card(ui, "texture_detail", "texture", "texture_note", true);
+        self.picker_card(ui, "stream_budget", "budget", "budget_note", true);
+        self.picker_card(ui, "texture_upgrades", "upgrades", "upgrades_note", true);
+        head(ui, self.t("grp_ultra"), false);
+        let was_ultra = self.s.on("quality_ultra");
+        self.toggle_card(ui, "quality_ultra", "ultra", "ultra_note", true);
+        if was_ultra
+            && !self.s.on("quality_ultra")
+            && let Some(layer) = &self.root.layer
+            && let Err(e) = play::ultra_off(layer, self.s.get("game_dir"))
+        {
+            eprintln!("ultra quality not put back: {e}");
+        }
+    }
+
+}
