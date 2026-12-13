@@ -399,11 +399,14 @@ pub fn ui_pool_for_resolution(blake3_hex: &str, base: usize, series_s: bool, (w,
     if blake3_hex != RETAIL_BUILD {
         return;
     }
-    // Non-16:9 ultrawide output (e.g. 3440x1440): apply Hor+ display mode,
-    // aspect ratio, pool-check, UI-root scaling, and pause-map cursor patches.
+    // Another shape than 16:9 (16:10, 4:3; one wider goes through `ultrawide_output`): apply
+    // Hor+ display mode, aspect ratio, pool-check, UI-root scaling, and pause-map cursor
+    // patches, and then the UI pool for the size as for any other. Left at its stock size,
+    // the Series S pool (82 MiB, for 1920x1080) could not hold a taller output's targets:
+    // 1920x1200 and 2560x1600, common on laptops, stopped at the title's assert at
+    // +0x56a2afd while the game started.
     if crate::ultrawide::is_non_16_9(w, h) {
         crate::ultrawide::apply(base, series_s, (w, h));
-        return;
     }
     // Stock Series X @ 3840x2160 (legacy flag 0) and Stock Series S @ 1920x1080 need no patch.
     if (!series_s && (w, h) == (3840, 2160)) || (series_s && (w, h) == (1920, 1080)) {
@@ -466,6 +469,9 @@ mod ui_pool_tests {
         assert_eq!(ui_pool_bytes_for(3840, 2160), 0x0800_0000); // 128 MiB (exact Darner 4K S)
         assert_eq!(ui_pool_bytes_for(1664, 936), 0x04E0_0000); // 78 MiB
         assert_eq!(ui_pool_bytes_for(1280, 720), 0x0480_0000); // 72 MiB
+        // 16:10, common on laptops: past the Series S stock (82 MiB).
+        assert_eq!(ui_pool_bytes_for(1920, 1200), 84 << 20);
+        assert_eq!(ui_pool_bytes_for(2560, 1600), 98 << 20);
         assert_eq!(ui_pool_bytes_for_layout((5160, 2160), (3440, 1440)), 128 << 20);
         assert_eq!(ui_pool_bytes_for_layout((3840, 2160), (3440, 1440)), 106 << 20);
         assert_eq!(ui_pool_bytes_for_layout((7680, 2160), (5120, 1440)), 188 << 20);
