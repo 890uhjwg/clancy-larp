@@ -297,6 +297,8 @@ pub struct App {
     /// The supporters' running line of the side bar (empty: none to show), and the list being
     /// fetched (on a thread of its own, once, beside the update check).
     donors: (String, Option<Receiver<Vec<donors::Donor>>>),
+    /// The game started to prepare its shaders (Tools), while it runs, and when it started.
+    preparing: Option<(std::process::Child, std::time::Instant)>,
 }
 
 /// The Game options page's state: F10's catalogue (asked of `clancy.exe` once a language) and
@@ -359,6 +361,7 @@ impl App {
             running: (None, Vec::new()),
             tdr: (None, None),
             donors: (String::new(), None),
+            preparing: None,
             root,
         };
         app.take_f10_changes();
@@ -1043,6 +1046,32 @@ impl App {
         }
     }
 
+    /// Tools' Prepare: the game started only to make the shaders earlier games used
+    /// ([`play::prepare`]), when there is a list of them and the game is not running.
+    fn prepare_shaders(&mut self) {
+        let Some(layer) = self.root.layer.clone() else {
+            self.say(self.t("m_no_layer"), Kind::Warning);
+            return;
+        };
+        if self.game_state() != GameExe::Ok {
+            self.say(self.t("m_folder"), Kind::Warning);
+            return;
+        }
+        if !paths::game_processes_of(&layer.exe).is_empty() || paths::game_running() {
+            self.say(self.t("m_close_game"), Kind::Warning);
+            return;
+        }
+        if !play::has_pipeline_list(&self.s, &layer) {
+            self.say(self.t("m_prepare_none"), Kind::Info);
+            return;
+        }
+        self.save_choices();
+        match play::prepare(&self.s, &layer) {
+            Ok(child) => self.preparing = Some((child, std::time::Instant::now())),
+            Err(e) => self.say(fmt(self.t("m_failed"), &[&e.to_string()]), Kind::Error),
+        }
+    }
+
     /// NVIDIA's shader heap for `clancy.exe`: asked about while it is under 1 GB (and once more
     /// after a crash with the card stopped, where it was declined). Once set it is read again
     /// at each start: installing or changing the NVIDIA driver drops the profile, and the heap
@@ -1150,6 +1179,19 @@ impl App {
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        // The shaders' preparation: said when the game it started has left.
+        if let Some((child, began)) = &mut self.preparing
+            && let Ok(Some(status)) = child.try_wait()
+        {
+            let took = clock(began.elapsed());
+            self.preparing = None;
+            if status.success() {
+                self.say(fmt(self.t("m_prepared"), &[&took]), Kind::Info);
+            } else {
+                let code = status.code().map_or_else(|| "?".to_owned(), |c| format!("{c:#x}"));
+                self.say(fmt(self.t("m_prepare_failed"), &[&code]), Kind::Warning);
+            }
+        }
         if let Some(rx) = &self.donors.1
             && let Ok(list) = rx.try_recv()
         {
@@ -1246,7 +1288,7 @@ impl App {
             self.running = (Some(std::time::Instant::now()), paths::game_processes_of(&layer.exe));
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
-        if self.task.is_some() || matches!(self.check, Check::Checking(_)) || self.hw_rx.is_some() || self.folder_rx.is_some() || self.tdr.1.is_some() {
+        if self.task.is_some() || matches!(self.check, Check::Checking(_)) || self.hw_rx.is_some() || self.folder_rx.is_some() || self.tdr.1.is_some() || self.preparing.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
@@ -1288,6 +1330,12 @@ impl App {
 }
 
 // ---- widgets ----
+
+/// A time taken as minutes and seconds (`3:07`).
+fn clock(d: std::time::Duration) -> String {
+    let s = d.as_secs();
+    format!("{}:{:02}", s / 60, s % 60)
+}
 
 fn paint_text(ui: &egui::Ui, pos: egui::Pos2, anchor: Align2, s: &str, font: FontId, color: Color32) -> Rect {
     ui.painter().text(pos, anchor, s, font, color)
@@ -2004,6 +2052,11 @@ impl App {
         } else if !up.ends_with(" native") && up != "game taa" {
             banner(ui, self.t("upscaling_note"), false);
         }
+        // Frame generation on a card of 8 GB or less: its own frames take memory the card has
+        // little of (players' 8 GB cards that lost the device were at or past their budget).
+        if self.s.get("frame_generation") != "off" && self.hw.as_ref().is_some_and(|h| h.vram_gb > 0.0 && h.vram_gb < 9.0) {
+            banner(ui, self.t("fg_small_card"), true);
+        }
         head(ui, self.t("grp_memory"), false);
         self.picker_card(ui, "texture_detail", "texture", "texture_note", true);
         self.picker_card(ui, "stream_budget", "budget", "budget_note", true);
@@ -2479,6 +2532,15 @@ impl App {
                 act = "cache";
             }
         });
+        let preparing = self.preparing.as_ref().map(|(_, began)| clock(began.elapsed()));
+        card(ui, self.t("t_prepare"), self.t("t_prepare_note"), self.preparing.is_none() && self.task.is_none(), |ui| {
+            if button(ui, self.t("b_prepare"), false, bw, 32.0).clicked() {
+                act = "prepare";
+            }
+        });
+        if let Some(took) = preparing {
+            banner(ui, &fmt(self.t("m_preparing"), &[&took]), false);
+        }
         self.cache_folder_card(ui, bw);
         self.tdr_card(ui, bw);
         head(ui, self.t("grp_launcher"), false);
@@ -2592,6 +2654,7 @@ impl App {
             "reset" => self.ask(self.t("m_reset"), Kind::Question, Then::Reset),
             "page" => paths::open(paths::REPO_URL),
             "donate" => paths::open(paths::DONATE_URL),
+            "prepare" => self.prepare_shaders(),
             "pix" => {
                 ui.ctx().copy_text(paths::PIX_CODE.to_owned());
                 self.say(self.t("m_pix_copied"), Kind::Info);

@@ -747,6 +747,24 @@ fn stream_budget(value: &str) -> Option<u32> {
 /// Starts the game with the choices `s`. Ok: the game's settings files that could not be
 /// written, each with why (none: all were); the game starts with those as they were.
 pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<Vec<String>> {
+    launch(s, layer, false).map(|(unwritten, _)| unwritten)
+}
+
+/// Starts the game only to make its shaders (`CLANCY_PRELOAD=1`): it makes every pipeline the
+/// list of earlier games names, writes them to the shader cache and leaves before any input, so
+/// that the next game is not held compiling them (after a driver update, say). Its output goes
+/// to `logs\prepare.log` and `logs\prepare-out.log`, the last game's logs kept.
+pub fn prepare(s: &Settings, layer: &Layer) -> anyhow::Result<std::process::Child> {
+    launch(s, layer, true).map(|(_, child)| child)
+}
+
+/// Whether earlier games left a list of pipelines for [`prepare`] to make.
+pub fn has_pipeline_list(s: &Settings, layer: &Layer) -> bool {
+    let list = crate::paths::cache_dir(&layer.home, s.get("cache_dir")).join("pipelines").join("created-pipelines.bin");
+    std::fs::metadata(list).is_ok_and(|m| m.len() > 0)
+}
+
+fn launch(s: &Settings, layer: &Layer, preload: bool) -> anyhow::Result<(Vec<String>, std::process::Child)> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut unwritten = Vec::new();
@@ -799,10 +817,15 @@ pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<Vec<String>> {
             std::fs::write(&kept, written_text(&file, &menu, &controls))?;
         }
     }
-    let env = environment(s, layer, id.is_some(), &crate::paths::stamp_now());
+    let mut env = environment(s, layer, id.is_some(), &crate::paths::stamp_now());
+    if preload {
+        env.retain(|(k, _)| k != "CLANCY_PRELOAD");
+        env.push(("CLANCY_PRELOAD".to_owned(), "1".to_owned()));
+    }
     let logs = layer.home.join("logs");
-    let err = std::fs::File::create(logs.join("play.log"))?;
-    let out = std::fs::File::create(logs.join("play-out.log"))?;
+    let name = if preload { "prepare" } else { "play" };
+    let err = std::fs::File::create(logs.join(format!("{name}.log")))?;
+    let out = std::fs::File::create(logs.join(format!("{name}-out.log")))?;
     let mut cmd = std::process::Command::new(&layer.exe);
     cmd.args(arguments(s)).current_dir(&layer.home).stdout(out).stderr(err).creation_flags(CREATE_NO_WINDOW);
     // The launcher's own CLANCY_* variables are not passed on: only what it sets.
@@ -814,8 +837,8 @@ pub fn start(s: &Settings, layer: &Layer) -> anyhow::Result<Vec<String>> {
     for (k, v) in &env {
         cmd.env(k, v);
     }
-    cmd.spawn()?;
-    Ok(unwritten)
+    let child = cmd.spawn()?;
+    Ok((unwritten, child))
 }
 
 #[cfg(test)]
