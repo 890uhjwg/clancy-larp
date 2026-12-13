@@ -23,6 +23,17 @@ fn flag_on(value: Option<&std::ffi::OsStr>) -> bool {
         .is_none_or(|v| v != "0" && !v.eq_ignore_ascii_case("off"))
 }
 
+/// Owned host copies placed together in 16 MiB heaps (`crate::ownedslab`)
+/// rather than each committed on its own (`CLANCY_COPY_SLAB`, on by default,
+/// `=0` commits each). The heaps keep room for copies to come, so off can
+/// leave more of a small card's memory free; a switch to try where the card
+/// runs short.
+#[inline]
+pub(crate) fn copy_slab() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool(&ON, "CLANCY_COPY_SLAB", "owned host copies placed together in shared heaps")
+}
+
 /// An indirect dispatch the host runs in parts goes in eight parts of
 /// 65,535 groups in x (524,280 groups) in place of two (131,070)
 /// (`CLANCY_INDIRECT_PARTS`, on by default, `=0` for two; `crate::indirect`
