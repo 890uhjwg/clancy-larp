@@ -122,22 +122,31 @@ pub(super) fn step_slider(ui: &mut egui::Ui, values: &[String], labels: &[String
     let default = values.iter().position(|v| v.trim().parse::<f64>().is_err());
     let at = steps.iter().position(|&i| values[i] == *current);
     let mut changed = false;
+    // The row's right side runs right to left: the value, the slider, then Default.
     ui.horizontal(|ui| {
-        if let Some(d) = default {
-            let on = at.is_none();
-            if button(ui, default_word, on, 70.0, 30.0).clicked() && !on {
-                *current = values[d].clone();
-                changed = true;
-            }
-        }
+        let label = at.map_or_else(|| "\u{2014}".to_owned(), |a| labels[steps[a]].clone());
+        ui.add_sized(vec2(64.0, 30.0), egui::Label::new(RichText::new(label).font(strong()).color(if at.is_some() { c::TEXT } else { c::SUB })));
         let mut idx = at.unwrap_or(steps.len() / 2);
-        let r = ui.add_sized(vec2(200.0, 30.0), egui::Slider::new(&mut idx, 0..=steps.len() - 1).show_value(false).handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.6 }).trailing_fill(at.is_some()));
+        let r = ui.add_sized(
+            vec2(200.0, 30.0),
+            egui::Slider::new(&mut idx, 0..=steps.len() - 1).show_value(false).handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.6 }).trailing_fill(at.is_some()),
+        );
         if r.changed() && values[steps[idx]] != *current {
             *current = values[steps[idx]].clone();
             changed = true;
         }
-        let label = at.map_or_else(|| "-".to_owned(), |a| labels[steps[a]].clone());
-        ui.add_sized(vec2(56.0, 30.0), egui::Label::new(RichText::new(label).font(strong()).color(if at.is_some() { c::TEXT } else { c::DIM })));
+        if let Some(d) = default {
+            let on = at.is_none();
+            let b = egui::Button::new(RichText::new(default_word).font(small()).color(if on { c::TEXT } else { c::SUB }))
+                .fill(c::FIELD)
+                .stroke(Stroke::new(1.0, if on { c::ACCENT } else { c::FIELD_LINE }))
+                .corner_radius(CornerRadius::same(2))
+                .min_size(vec2(64.0, 26.0));
+            if ui.add(b).clicked() && !on {
+                *current = values[d].clone();
+                changed = true;
+            }
+        }
     });
     changed
 }

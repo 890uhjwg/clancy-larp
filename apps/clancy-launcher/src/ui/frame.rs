@@ -16,8 +16,14 @@ impl App {
         let (values, labels) = self.choices(key);
         let mut cur = self.s.get(key).to_owned();
         let mut changed = false;
+        // Steps of one number (sensitivity, a budget, sharpening) are a slider.
+        let steps = slider_steps(&values);
+        let default_word = self.t("b_default");
         card(ui, self.t(title), if note.is_empty() { "" } else { self.t(note) }, enabled, |ui| {
-            changed = picker(ui, key, &values, &labels, &mut cur, 250.0);
+            changed = match &steps {
+                Some(steps) => step_slider(ui, &values, &labels, steps, &mut cur, default_word),
+                None => picker(ui, key, &values, &labels, &mut cur, 250.0),
+            };
         });
         if changed || !values.contains(&cur) {
             // An unknown value (an older one, a DLSS choice on another card) is the first.
