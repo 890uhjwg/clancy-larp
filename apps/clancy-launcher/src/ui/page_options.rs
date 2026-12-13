@@ -92,8 +92,14 @@ impl App {
                 let mut cur = self.opts.values.get(opt).to_owned();
                 let note = if opt.when == options::When::Start { format!("{} {next_start}", opt.help) } else { opt.help.clone() };
                 let mut changed = false;
+                // A list that is steps of one number (a field of view, a scale, a budget) is a slider.
+                let steps = slider_steps(&values);
+                let default_word = self.t("b_default");
                 card(ui, &opt.name, &note, true, |ui| {
-                    changed = picker(ui, &format!("opt_{}", opt.key), &values, &labels, &mut cur, 250.0);
+                    changed = match &steps {
+                        Some(steps) => step_slider(ui, &values, &labels, steps, &mut cur, default_word),
+                        None => picker(ui, &format!("opt_{}", opt.key), &values, &labels, &mut cur, 250.0),
+                    };
                 });
                 if changed {
                     let o = &mut self.opts;

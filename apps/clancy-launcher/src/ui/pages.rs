@@ -158,4 +158,17 @@ mod tests {
         }
         assert_eq!(page_of_old("graphics"), None);
     }
+
+    #[test]
+    fn lists_of_number_steps_become_sliders() {
+        let list = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        // A field of view: the default, then 80 to 120 in fives.
+        assert_eq!(slider_steps(&list(&["default", "80", "85", "90", "95", "100"])), Some(vec![1, 2, 3, 4, 5]));
+        assert_eq!(slider_steps(&list(&["0.5", "0.75", "1", "1.25"])), Some(vec![0, 1, 2, 3]));
+        // Too few numbers, words among them, or out of order: a list.
+        assert_eq!(slider_steps(&list(&["default", "30", "60", "120"])), None);
+        assert_eq!(slider_steps(&list(&["off", "on", "1", "2", "3", "4"])), None);
+        assert_eq!(slider_steps(&list(&["80", "100", "90", "110"])), None);
+        assert_eq!(slider_steps(&list(&["windowed", "borderless"])), None);
+    }
 }

@@ -101,6 +101,47 @@ pub(super) fn toggle(ui: &mut egui::Ui, value: &mut bool, on: &str, off: &str) -
     changed
 }
 
+/// The places in `values` of a list that reads as steps of one number: at least four values
+/// that are numbers, in order, and at most one that is not (the default, at either end).
+/// `None` for any other list (it stays a list of choices).
+pub(super) fn slider_steps(values: &[String]) -> Option<Vec<usize>> {
+    let numbers: Vec<(usize, f64)> = values.iter().enumerate().filter_map(|(i, v)| v.trim().parse::<f64>().ok().map(|n| (i, n))).collect();
+    let others = values.len() - numbers.len();
+    if numbers.len() < 4 || others > 1 {
+        return None;
+    }
+    let ascending = numbers.windows(2).all(|w| w[0].1 < w[1].1);
+    let descending = numbers.windows(2).all(|w| w[0].1 > w[1].1);
+    (ascending || descending).then(|| numbers.into_iter().map(|(i, _)| i).collect())
+}
+
+/// A slider over the steps `steps` of `values` (from [`slider_steps`]) with the step's label
+/// beside it, and a Default button where the list has a value that is no number; true when
+/// `current` changed.
+pub(super) fn step_slider(ui: &mut egui::Ui, values: &[String], labels: &[String], steps: &[usize], current: &mut String, default_word: &str) -> bool {
+    let default = values.iter().position(|v| v.trim().parse::<f64>().is_err());
+    let at = steps.iter().position(|&i| values[i] == *current);
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        if let Some(d) = default {
+            let on = at.is_none();
+            if button(ui, default_word, on, 70.0, 30.0).clicked() && !on {
+                *current = values[d].clone();
+                changed = true;
+            }
+        }
+        let mut idx = at.unwrap_or(steps.len() / 2);
+        let r = ui.add_sized(vec2(200.0, 30.0), egui::Slider::new(&mut idx, 0..=steps.len() - 1).show_value(false).handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.6 }).trailing_fill(at.is_some()));
+        if r.changed() && values[steps[idx]] != *current {
+            *current = values[steps[idx]].clone();
+            changed = true;
+        }
+        let label = at.map_or_else(|| "-".to_owned(), |a| labels[steps[a]].clone());
+        ui.add_sized(vec2(56.0, 30.0), egui::Label::new(RichText::new(label).font(strong()).color(if at.is_some() { c::TEXT } else { c::DIM })));
+    });
+    changed
+}
+
 /// A list of choices (250 wide); true when it changed.
 pub(super) fn picker(ui: &mut egui::Ui, id: &str, values: &[String], labels: &[String], current: &mut String, width: f32) -> bool {
     let index = values.iter().position(|v| v == current).unwrap_or(0);
