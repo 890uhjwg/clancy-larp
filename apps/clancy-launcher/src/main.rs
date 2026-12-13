@@ -10,6 +10,7 @@
 mod deps;
 mod donors;
 mod mods;
+mod nativekeys;
 mod optiscaler;
 mod options;
 mod paths;

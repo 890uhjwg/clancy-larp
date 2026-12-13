@@ -56,6 +56,13 @@ code of it is here.
 Third-party code with its own notices: D3D12 Memory Allocator
 (crates/clancy-gpu/d3d12ma, MIT, AMD) and NVIDIA Image Scaling
 (crates/clancy-gpu/src/nis, MIT, NVIDIA); their license files are beside them.
+The launcher's font is Barlow (apps/clancy-launcher/assets/fonts, SIL Open
+Font License 1.1, by The Barlow Project Authors; OFL.txt is beside it).
+
+Fetched by the launcher on the player's computer, not in Clancy's zip:
+truekeys (https://github.com/FiveNine/truekeys), by FiveNine, GPL-3.0, for the
+native keyboard and mouse controls (its release's files and licences are kept
+in bin\truekeys; apps/clancy-launcher/src/nativekeys.rs runs its installer).
 
 Changes in this tree were made with Claude Code (https://claude.com/claude-code).
 

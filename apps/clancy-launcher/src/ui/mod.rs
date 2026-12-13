@@ -4,7 +4,7 @@
 //! update) on threads of their own so that the window is never held.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
@@ -15,7 +15,7 @@ use crate::settings::Settings;
 use crate::system::{self, Hardware, RES_SIZES};
 use crate::texts::{Lang, fmt, text};
 use crate::update::{self, Progress, Release};
-use crate::{deps, donors, mods, optiscaler, options, play, services};
+use crate::{nativekeys, deps, donors, mods, optiscaler, options, play, services};
 
 mod brand;
 mod theme;
@@ -60,6 +60,8 @@ enum Work {
     MoveCache(PathBuf, PathBuf),
     /// OptiScaler (or MFG Unlocker) installed in `bin`; NVIDIA Streamline fetched first (`true`).
     OptiScaler(optiscaler::Part, bool),
+    /// The native keyboard and mouse controls set up in the game's folder (`true`) or taken out.
+    NativeKeys(bool),
 }
 
 struct Task {
@@ -153,6 +155,9 @@ pub struct App {
     donors: (String, Option<Receiver<Vec<donors::Donor>>>),
     /// The game started to prepare its shaders (Tools), while it runs, and when it started.
     preparing: Option<(std::process::Child, std::time::Instant)>,
+    /// The native keyboard and mouse controls were set up once by themselves this session (or
+    /// tried): not again until the player asks.
+    keys_tried: bool,
     /// The Game and mods page's tab: 0 the game's options, 1 the mods.
     game_tab: usize,
     /// The Support page shows the advanced options.
@@ -222,6 +227,7 @@ impl App {
             tdr: (None, None),
             donors: (String::new(), None),
             preparing: None,
+            keys_tried: false,
             game_tab: 0,
             advanced_open: false,
             root,
@@ -1036,11 +1042,30 @@ impl App {
                     let _ = tx.send(result.map_err(told));
                 });
             }
+            Work::NativeKeys(on) => {
+                let on = *on;
+                let game = PathBuf::from(self.s.get("game_dir").trim());
+                std::thread::spawn(move || {
+                    let result = if on { nativekeys::install(&layer.bin, &game, &p) } else { nativekeys::uninstall(&layer.bin, &game) };
+                    let _ = tx.send(result.map_err(told));
+                });
+            }
         }
         self.task = Some(Task { work, progress, done: rx });
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        // The native keyboard and mouse controls, on by default: set up in the game's folder by
+        // themselves once a session, when it has the game and not them yet.
+        if !self.keys_tried && self.task.is_none() && self.ok() && self.s.on("native_keys") {
+            self.keys_tried = true;
+            // Not there, or put there by an older launcher (its installer keeps the player's
+            // changed bindings); one the player set up by hand is left as it is.
+            let ours = self.s.get("native_keys_version");
+            if !nativekeys::installed(Path::new(self.s.get("game_dir").trim())) || (!ours.is_empty() && ours != nativekeys::VERSION) {
+                self.start_task(Work::NativeKeys(true));
+            }
+        }
         // The shaders' preparation: said when the game it started has left.
         if let Some((child, began)) = &mut self.preparing
             && let Ok(Some(status)) = child.try_wait()
@@ -1113,6 +1138,17 @@ impl App {
                         (_, Err(e)) => self.say(fmt(self.t("m_os_failed"), &[&e]), Kind::Warning),
                     }
                 }
+                (Some(Work::NativeKeys(on)), result) => match result {
+                    Ok(_) if on => {
+                        self.s.set("native_keys_version", nativekeys::VERSION);
+                        self.say(fmt(self.t("m_keys_done"), &[nativekeys::VERSION]), Kind::Info);
+                    }
+                    Ok(_) => {
+                        self.s.set("native_keys_version", "");
+                        self.say(self.t("m_keys_removed").to_owned(), Kind::Info);
+                    }
+                    Err(e) => self.say(fmt(self.t("m_keys_failed"), &[&e]), Kind::Warning),
+                },
                 (Some(Work::Deps(_)), Ok(lines)) => {
                     self.say(fmt(self.t("m_deps_done"), &[&lines.join("
 ")]), Kind::Info);

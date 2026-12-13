@@ -680,6 +680,11 @@ pub fn environment(s: &Settings, layer: &Layer, files_written: bool, stamp: &str
     if s.on("sdl_pads") && has_sdl(Some(layer)) {
         set(&mut e, "CLANCY_SDL_PATH", bin.join("sdl").display().to_string());
     }
+    // Native keyboard and mouse controls in the game's folder: they answer the keys, so the
+    // layer's own keyboard and mouse to controller mapping is off (the pads stay).
+    if native_keys_active(s) {
+        set(&mut e, "CLANCY_CONTROLS", "pad".into());
+    }
     if s.on("even_pacing") {
         set(&mut e, "CLANCY_EVEN_PACING", "1".into());
     }
@@ -762,6 +767,12 @@ pub fn prepare(s: &Settings, layer: &Layer) -> anyhow::Result<std::process::Chil
 pub fn has_pipeline_list(s: &Settings, layer: &Layer) -> bool {
     let list = crate::paths::cache_dir(&layer.home, s.get("cache_dir")).join("pipelines").join("created-pipelines.bin");
     std::fs::metadata(list).is_ok_and(|m| m.len() > 0)
+}
+
+/// Whether the native keyboard and mouse controls are asked for and set up in the game's folder.
+pub fn native_keys_active(s: &Settings) -> bool {
+    let game = s.get("game_dir").trim();
+    s.on("native_keys") && !game.is_empty() && crate::nativekeys::installed(Path::new(game))
 }
 
 fn launch(s: &Settings, layer: &Layer, preload: bool) -> anyhow::Result<(Vec<String>, std::process::Child)> {

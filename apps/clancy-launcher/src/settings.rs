@@ -40,6 +40,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("prompts_version", PROMPTS_VERSION),
     ("ds_triggers", "off"),
     ("sdl_pads", "off"),
+    ("native_keys", "on"),
+    ("native_keys_version", ""),
     ("first_person", "off"),
     ("perf_panel", "off"),
     ("audio_lock", "auto"),
