@@ -15,8 +15,13 @@ pub(super) fn paint_text(ui: &egui::Ui, pos: egui::Pos2, anchor: Align2, s: &str
 
 /// A section heading: its name in bold, with air above.
 pub(super) fn head(ui: &mut egui::Ui, s: &str, first: bool) {
-    ui.add_space(if first { 4.0 } else { 26.0 });
-    ui.label(RichText::new(s).font(FontId::new(pt(12.5), FontFamily::Name("semibold".into()))).color(c::TEXT));
+    ui.add_space(if first { 4.0 } else { 28.0 });
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(3.0, 13.0), Sense::hover());
+        ui.painter().rect_filled(r, CornerRadius::same(1), c::ACCENT);
+        ui.add_space(3.0);
+        ui.label(RichText::new(s.to_uppercase()).font(FontId::new(pt(10.0), FontFamily::Name("cond".into()))).color(c::SUB));
+    });
     ui.add_space(2.0);
 }
 

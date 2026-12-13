@@ -1214,11 +1214,10 @@ impl eframe::App for App {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 egui::Frame::new().inner_margin(egui::Margin { left: 0, right: 22, top: 0, bottom: 20 }).show(ui, |ui| {
                     ui.set_width((ui.available_width()).max(360.0));
-                    let (title, sub) = match PAGES[self.page].0 {
-                        "home" => (if self.ok() { self.t("hero_ready") } else { self.t("hero_missing") }, fmt(self.t("hero_sub"), &[&self.root.version])),
-                        id => (self.t(PAGES[self.page].1), self.t(&format!("sub_{id}")).to_owned()),
-                    };
-                    page_title(ui, title, &sub);
+                    let id = PAGES[self.page].0;
+                    if id != "home" {
+                        page_title(ui, self.t(PAGES[self.page].1), self.t(&format!("sub_{id}")));
+                    }
                     match self.page {
                         0 => self.page_home(ui),
                         1 => self.page_graphics(ui),

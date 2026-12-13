@@ -73,44 +73,34 @@ impl App {
             let p = ui.painter();
             if sel {
                 p.rect_filled(r, CornerRadius::same(9), c::NAV_SEL);
+                p.rect_filled(Rect::from_min_size(pos2(r.left(), r.top() + 11.0), vec2(3.0, r.height() - 22.0)), CornerRadius::same(1), c::ACCENT);
             } else if resp.hovered() {
                 p.rect_filled(r, CornerRadius::same(9), c::NAV_HOVER);
+            }
+            // A new version: a red dot on Support, where the update is.
+            if PAGES[n].0 == "support" && matches!(self.check, Check::New(_)) {
+                p.circle_filled(pos2(r.right() - 16.0, r.center().y), 4.0, c::ACCENT);
             }
             paint_text(ui, pos2(r.left() + 22.0, r.center().y), Align2::CENTER_CENTER, &glyph.to_string(), icon(12.0), if sel { c::ACCENT } else { c::SUB });
             let font = FontId::new(pt(11.0), eframe::egui::FontFamily::Name(if sel { "semibold" } else { "medium" }.into()));
             paint_text(ui, pos2(r.left() + 44.0, r.center().y), Align2::LEFT_CENTER, self.t(key), font, if sel || resp.hovered() { c::TEXT } else { c::NAV_TEXT });
         }
         let below = top + (ROW + 4.0) * PAGES.len() as f32 + 12.0;
-        // At the bottom: the version and the update check, the support card, the supporters.
-        let ver = Rect::from_min_size(pos2(rect.left() + 14.0, rect.bottom() - 16.0 - 44.0), vec2(rect.width() - 26.0, 44.0));
-        let card = Rect::from_min_size(pos2(ver.left(), ver.top() - 8.0 - 52.0), vec2(ver.width(), 52.0));
+        // At the bottom: Support Clancy (an outlined button), the supporters running above it.
+        let card = Rect::from_min_size(pos2(rect.left() + 14.0, rect.bottom() - 18.0 - 40.0), vec2(rect.width() - 26.0, 40.0));
         let strip = Rect::from_min_size(pos2(card.left() + 2.0, card.top() - 10.0 - 18.0), vec2(card.width() - 4.0, 18.0));
-        if ver.top() >= below {
-            let resp = ui.interact(ver, ui.scope_id().with("ver"), Sense::click());
-            let p = ui.painter();
-            p.rect_filled(ver, CornerRadius::same(10), if resp.hovered() { c::NAV_SEL } else { c::NAV_HOVER });
-            paint_text(ui, pos2(ver.left() + 14.0, ver.center().y), Align2::LEFT_CENTER, &format!("v{}", self.root.version), strong(), c::TEXT);
-            let (word, color) = match &self.check {
-                Check::New(r) => (fmt(self.t("nav_update"), &[&r.version_text()]), c::ACCENT),
-                Check::Checking(_) => (self.t("upd_checking").to_owned(), c::SUB),
-                _ => (self.t("nav_check").to_owned(), c::SUB),
-            };
-            paint_text(ui, pos2(ver.right() - 14.0, ver.center().y), Align2::RIGHT_CENTER, &word, small(), color);
-            if resp.clicked() {
-                match &self.check {
-                    Check::New(_) => self.on_update(),
-                    Check::Checking(_) => {}
-                    _ => self.start_check(),
-                }
-            }
-        }
         if card.top() >= below {
             let resp = ui.interact(card, ui.scope_id().with("donate"), Sense::click());
             let p = ui.painter();
-            p.rect_filled(card, CornerRadius::same(10), if resp.is_pointer_button_down_on() { c::ACCENT_DOWN } else if resp.hovered() { c::ACCENT_HOVER } else { c::ACCENT });
-            paint_text(ui, pos2(card.left() + 22.0, card.center().y), Align2::CENTER_CENTER, "\u{EB51}", icon(13.0), c::WHITE);
-            paint_text(ui, pos2(card.left() + 44.0, card.center().y - 8.0), Align2::LEFT_CENTER, self.t("nav_support"), strong(), c::WHITE);
-            paint_text(ui, pos2(card.left() + 44.0, card.center().y + 9.0), Align2::LEFT_CENTER, self.t("donate"), small(), Color32::from_rgb(0xFF, 0xD9, 0xDB));
+            if resp.hovered() {
+                p.rect_filled(card, CornerRadius::same(9), c::NAV_HOVER);
+            }
+            p.rect_stroke(card, CornerRadius::same(9), Stroke::new(1.0, if resp.hovered() { c::ACCENT } else { c::FIELD_LINE }), StrokeKind::Inside);
+            let label = self.t("nav_support");
+            let lw = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), strong(), c::TEXT).size().x);
+            let x = card.center().x - (18.0 + lw) / 2.0;
+            paint_text(ui, pos2(x + 6.0, card.center().y), Align2::CENTER_CENTER, "\u{EB51}", icon(11.0), c::ACCENT);
+            paint_text(ui, pos2(x + 18.0, card.center().y), Align2::LEFT_CENTER, label, strong(), c::TEXT);
             if resp.on_hover_text(self.t("donate_tip")).clicked() {
                 paths::open(paths::DONATE_URL);
             }
@@ -205,22 +195,11 @@ impl App {
         if !ok && sresp.on_hover_text(self.t("missing_tip")).clicked() {
             self.page = 0;
         }
-        // Prepare shaders beside PLAY, as a word with its icon, where it fits right of the status.
-        let label = self.t("t_prepare");
-        let lw = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), strong(), c::TEXT).size().x) + 30.0;
-        let prep = Rect::from_min_size(pos2(play_rect.left() - 16.0 - lw, rect.center().y - 18.0), vec2(lw, 36.0));
-        if prep.left() > sr.right() + 24.0 {
-            let busy = self.preparing.is_some() || self.task.is_some();
-            let resp = ui.interact(prep, ui.scope_id().with("prepare"), if busy { Sense::hover() } else { Sense::click() });
-            let color = if busy { c::DIM } else if resp.hovered() { c::TEXT } else { c::SUB };
-            if resp.hovered() && !busy {
-                ui.painter().rect_filled(prep, CornerRadius::same(8), c::NAV_HOVER);
-            }
-            paint_text(ui, pos2(prep.left() + 14.0, prep.center().y), Align2::CENTER_CENTER, "\u{E7B8}", icon(10.5), color);
-            paint_text(ui, pos2(prep.left() + 28.0, prep.center().y), Align2::LEFT_CENTER, label, strong(), color);
-            if resp.on_hover_text(self.t("t_prepare_note")).clicked() && !busy {
-                self.prepare_shaders();
-            }
+        // The Enter keycap beside PLAY, where it fits right of the status.
+        if key.left() > sr.right() + 24.0 {
+            let p = ui.painter();
+            p.rect_stroke(key, CornerRadius::same(5), Stroke::new(1.0, c::FIELD_LINE), StrokeKind::Inside);
+            paint_text(ui, key.center(), Align2::CENTER_CENTER, "Enter", small(), c::SUB);
         }
         let _ = key;
         let _ = nav_w;

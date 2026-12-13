@@ -7,8 +7,63 @@ use super::*;
 
 impl App {
     pub(super) fn page_home(&mut self, ui: &mut egui::Ui) {
-        self.facts(ui);
+        self.hero(ui);
+        ui.add_space(6.0);
         self.page_game(ui);
+    }
+
+    /// Home's top: the brand's block, charcoal going into deep red, the mark faded behind, with
+    /// the state, the version, the PC's facts and the shortcuts.
+    fn hero(&mut self, ui: &mut egui::Ui) {
+        let width = ui.available_width();
+        let top = ui.cursor().top();
+        // The block's place in the paint order, before what is laid out on it.
+        let back = ui.painter().add(egui::Shape::Noop);
+        let inner = egui::Frame::new().inner_margin(egui::Margin { left: 28, right: 28, top: 24, bottom: 22 }).show(ui, |ui| {
+            ui.set_width(width - 56.0);
+            let ok = self.ok();
+            let title = if ok { self.t("hero_ready") } else { self.t("hero_missing") };
+            ui.label(RichText::new(title.to_uppercase()).font(cond(24.0)).color(c::TEXT));
+            let sub = match &self.check {
+                Check::New(r) => fmt(self.t("upd_banner"), &[&r.version_text()]),
+                _ => fmt(self.t("hero_sub"), &[&self.root.version]),
+            };
+            ui.label(RichText::new(sub).font(desc()).color(if matches!(self.check, Check::New(_)) { c::ACCENT } else { c::SUB }));
+            ui.add_space(14.0);
+            self.facts(ui);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let busy = self.preparing.is_some() || self.task.is_some();
+                if ui.add_enabled_ui(!busy, |ui| button(ui, self.t("t_prepare"), false, 0.0, 34.0)).inner.on_hover_text(self.t("t_prepare_note")).clicked() {
+                    self.prepare_shaders();
+                }
+                if button(ui, self.t("tab_support"), false, 0.0, 34.0).clicked() {
+                    self.page = PAGES.iter().position(|p| p.0 == "support").unwrap_or(0);
+                }
+            });
+        });
+        // Behind what was laid out: the block and the mark.
+        let rect = Rect::from_min_max(pos2(ui.min_rect().left(), top), pos2(ui.min_rect().left() + width, inner.response.rect.bottom()));
+        let mut shapes = Vec::new();
+        let mut mesh = egui::Mesh::default();
+        let (left, right) = (Color32::from_rgb(0x34, 0x10, 0x14), Color32::from_rgb(0x1A, 0x18, 0x1B));
+        mesh.colored_vertex(rect.left_top(), left);
+        mesh.colored_vertex(rect.right_top(), right);
+        mesh.colored_vertex(rect.right_bottom(), right);
+        mesh.colored_vertex(rect.left_bottom(), left);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        shapes.push(egui::Shape::mesh(mesh));
+        let mark = Rect::from_center_size(pos2(rect.right() - 90.0, rect.center().y), vec2(150.0, 176.0));
+        shapes.extend(super::brand::mark_shapes(mark).into_iter().map(|mut shape| {
+            if let egui::Shape::Path(path) = &mut shape {
+                path.fill = path.fill.gamma_multiply(0.14);
+            }
+            shape
+        }));
+        shapes.push(egui::Shape::rect_filled(Rect::from_min_size(rect.left_top(), vec2(3.0, rect.height())), 0.0, c::ACCENT));
+        ui.painter().set(back, egui::Shape::Vec(shapes));
+        ui.add_space(8.0);
     }
 
     /// The PC's facts, a line of them each behind a dot.
