@@ -59,10 +59,11 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             for (n, tab) in cat.tabs.iter().enumerate() {
                 let sel = self.opts.tab == n;
-                let b = egui::Button::new(RichText::new(&tab.name).font(body()).color(if sel { c::WHITE } else { c::TEXT }))
+                let b = egui::Button::new(RichText::new(&tab.name).font(strong()).color(if sel { c::WHITE } else { c::SUB }))
                     .fill(if sel { c::ACCENT } else { c::FIELD })
-                    .stroke(if sel { Stroke::NONE } else { Stroke::new(1.0, c::FIELD_LINE) })
-                    .corner_radius(CornerRadius::same(5));
+                    .stroke(Stroke::NONE)
+                    .corner_radius(CornerRadius::same(8))
+                    .min_size(vec2(0.0, 30.0));
                 if ui.add(b).clicked() {
                     self.opts.tab = n;
                 }

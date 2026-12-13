@@ -54,13 +54,10 @@ impl App {
         // The game folder: a field and Browse.
         let mut dir = self.s.get("game_dir").to_owned();
         let mut browse = false;
-        egui::Frame::new().fill(c::CARD).corner_radius(CornerRadius::ZERO).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+        let folder = egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 13)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(self.t("game_folder")).font(title_font()));
-                ui.add_space(14.0);
-                ui.label(RichText::new(self.t("browse_desc")).font(desc()).color(c::SUB));
-            });
+            ui.label(RichText::new(self.t("game_folder")).font(title_font()));
+            ui.label(RichText::new(self.t("browse_desc")).font(desc()).color(c::SUB));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 let bw = ui.fonts_mut(|f| f.layout_no_wrap(self.t("browse").to_owned(), body(), c::TEXT).size().x) + 36.0;
@@ -68,7 +65,8 @@ impl App {
                 browse = button(ui, self.t("browse"), false, bw, 32.0).clicked();
             });
         });
-        ui.add_space(4.0);
+        ui.painter().hline(folder.response.rect.x_range(), folder.response.rect.bottom() + 0.5, Stroke::new(1.0, c::LINE));
+        ui.add_space(1.0);
         if browse && self.folder_rx.is_none() {
             let (tx, rx) = channel();
             let (title, start) = (self.t("browse_desc"), dir.clone());

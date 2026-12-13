@@ -9,12 +9,11 @@ pub(super) mod ui_colors {
     //! is secondary, signal red for what acts (deep red pressed).
     use eframe::egui::Color32;
     pub const BASE: Color32 = Color32::from_rgb(0x0B, 0x0B, 0x0C);
-    pub const SIDE: Color32 = Color32::from_rgb(0x0F, 0x0F, 0x10);
-    pub const PAGE: Color32 = Color32::from_rgb(0x12, 0x12, 0x14);
+    pub const PAGE: Color32 = Color32::from_rgb(0x15, 0x14, 0x16);
     pub const CARD: Color32 = Color32::from_rgb(0x17, 0x17, 0x19);
     pub const CARD_LINE: Color32 = Color32::from_rgb(0x26, 0x26, 0x2A);
-    pub const FIELD: Color32 = Color32::from_rgb(0x22, 0x22, 0x25);
-    pub const FIELD_HOVER: Color32 = Color32::from_rgb(0x2C, 0x2C, 0x30);
+    pub const FIELD: Color32 = Color32::from_rgb(0x20, 0x1F, 0x22);
+    pub const FIELD_HOVER: Color32 = Color32::from_rgb(0x2A, 0x29, 0x2D);
     pub const FIELD_DOWN: Color32 = Color32::from_rgb(0x1C, 0x1C, 0x1F);
     pub const FIELD_LINE: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x3F);
     pub const FIELD_OFF: Color32 = Color32::from_rgb(0x1D, 0x1D, 0x20);
@@ -22,7 +21,7 @@ pub(super) mod ui_colors {
     pub const SUB: Color32 = Color32::from_rgb(0xA3, 0x9E, 0x97);
     pub const DIM: Color32 = Color32::from_rgb(0x77, 0x74, 0x77);
     pub const WHITE: Color32 = Color32::from_rgb(0xFF, 0xFA, 0xF2);
-    pub const LINE: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x22);
+    pub const LINE: Color32 = Color32::from_rgb(0x24, 0x23, 0x26);
     pub const ACCENT: Color32 = Color32::from_rgb(0xE1, 0x26, 0x2F);
     pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xEE, 0x3F, 0x48);
     pub const ACCENT_DOWN: Color32 = Color32::from_rgb(0x9F, 0x17, 0x20);
@@ -32,10 +31,9 @@ pub(super) mod ui_colors {
     pub const WARN: Color32 = Color32::from_rgb(230, 184, 0);
     pub const BAD: Color32 = Color32::from_rgb(0xE1, 0x26, 0x2F);
     pub const NAV_HOVER: Color32 = Color32::from_rgb(0x16, 0x16, 0x18);
-    pub const NAV_SEL: Color32 = Color32::from_rgb(0x1C, 0x1C, 0x1F);
+    pub const NAV_SEL: Color32 = Color32::from_rgb(0x1E, 0x1D, 0x20);
     pub const NAV_TEXT: Color32 = Color32::from_rgb(0xBD, 0xB6, 0xAC);
     pub const BANNER_TEXT: Color32 = Color32::from_rgb(0xD8, 0xD1, 0xC6);
-    pub const KEYCAP: Color32 = Color32::from_rgb(0x4A, 0x48, 0x4A);
 }
 pub(super) use ui_colors as c;
 
@@ -44,19 +42,19 @@ pub(super) fn pt(points: f32) -> f32 {
     points * 96.0 / 72.0
 }
 pub(super) fn body() -> FontId {
-    FontId::new(pt(9.75), FontFamily::Proportional)
+    FontId::new(pt(10.5), FontFamily::Proportional)
 }
 pub(super) fn title_font() -> FontId {
-    FontId::new(pt(10.0), FontFamily::Proportional)
+    FontId::new(pt(11.0), FontFamily::Name("semibold".into()))
 }
 pub(super) fn desc() -> FontId {
-    FontId::new(pt(9.0), FontFamily::Proportional)
+    FontId::new(pt(9.75), FontFamily::Proportional)
 }
 pub(super) fn small() -> FontId {
-    FontId::new(pt(8.25), FontFamily::Proportional)
+    FontId::new(pt(9.0), FontFamily::Name("medium".into()))
 }
 pub(super) fn strong() -> FontId {
-    FontId::new(pt(9.0), FontFamily::Name("semibold".into()))
+    FontId::new(pt(10.0), FontFamily::Name("semibold".into()))
 }
 pub(super) fn cond(points: f32) -> FontId {
     FontId::new(pt(points), FontFamily::Name("cond".into()))
@@ -75,6 +73,16 @@ pub(super) fn icon(points: f32) -> FontId {
 pub fn fonts(ctx: &egui::Context, cjk: bool) {
     let mut defs = egui::FontDefinitions::default();
     let dir = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+    // Barlow (SIL Open Font License, assets/fonts/OFL.txt), in the launcher itself; Segoe UI
+    // behind it for what Barlow has no letters for (Cyrillic, some symbols).
+    for (name, bytes) in [
+        ("barlow", &include_bytes!("../../assets/fonts/Barlow-Regular.ttf")[..]),
+        ("barlow-medium", &include_bytes!("../../assets/fonts/Barlow-Medium.ttf")[..]),
+        ("barlow-semibold", &include_bytes!("../../assets/fonts/Barlow-SemiBold.ttf")[..]),
+        ("barlow-bold", &include_bytes!("../../assets/fonts/Barlow-Bold.ttf")[..]),
+    ] {
+        defs.font_data.insert(name.to_owned(), Arc::new(egui::FontData::from_static(bytes)));
+    }
     let mut load = |name: &str, files: &[&str]| -> bool {
         for f in files {
             if let Ok(bytes) = std::fs::read(dir.join(f)) {
@@ -86,9 +94,11 @@ pub fn fonts(ctx: &egui::Context, cjk: bool) {
     };
     let ui = load("segoe", &["segoeui.ttf"]);
     let semi = load("segoe-semibold", &["seguisb.ttf"]);
-    let bahn = load("bahnschrift", &["bahnschrift.ttf"]);
     let icons = load("icons", &["SegoeIcons.ttf", "segmdl2.ttf"]);
     let mut fallback: Vec<String> = defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    if ui {
+        fallback.insert(0, "segoe".to_owned());
+    }
     if cjk {
         for (name, files) in [("jhenghei", ["msjh.ttc", "msjh.ttf"]), ("yahei", ["msyh.ttc", "msyh.ttf"])] {
             if load(name, &files) {
@@ -97,13 +107,12 @@ pub fn fonts(ctx: &egui::Context, cjk: bool) {
         }
     }
     let with = |first: &[&str]| -> Vec<String> { first.iter().map(|s| (*s).to_owned()).chain(fallback.iter().cloned()).collect() };
-    if ui {
-        defs.families.insert(FontFamily::Proportional, with(&["segoe"]));
-    }
-    let semibold = if semi { with(&["segoe-semibold", "segoe"]) } else { with(&["segoe"]) };
-    defs.families.insert(FontFamily::Name("semibold".into()), semibold.clone());
-    defs.families.insert(FontFamily::Name("cond".into()), if bahn { with(&["bahnschrift"]) } else { semibold.clone() });
-    defs.families.insert(FontFamily::Name("head".into()), if bahn { with(&["bahnschrift"]) } else { semibold });
+    let _ = semi;
+    defs.families.insert(FontFamily::Proportional, with(&["barlow"]));
+    defs.families.insert(FontFamily::Name("semibold".into()), with(&["barlow-semibold"]));
+    defs.families.insert(FontFamily::Name("medium".into()), with(&["barlow-medium"]));
+    defs.families.insert(FontFamily::Name("cond".into()), with(&["barlow-bold"]));
+    defs.families.insert(FontFamily::Name("head".into()), with(&["barlow-semibold"]));
     defs.families.insert(FontFamily::Name("icons".into()), if icons { with(&["icons"]) } else { fallback.clone() });
     ctx.set_fonts(defs);
 }
@@ -121,16 +130,16 @@ pub fn style(ctx: &egui::Context) {
         v.selection.stroke = Stroke::new(1.0, c::WHITE);
         v.widgets.inactive.weak_bg_fill = c::FIELD;
         v.widgets.inactive.bg_fill = c::FIELD;
-        v.widgets.inactive.bg_stroke = Stroke::new(1.0, c::FIELD_LINE);
-        v.widgets.inactive.corner_radius = CornerRadius::same(5);
+        v.widgets.inactive.bg_stroke = Stroke::NONE;
+        v.widgets.inactive.corner_radius = CornerRadius::same(8);
         v.widgets.hovered.weak_bg_fill = c::FIELD_HOVER;
         v.widgets.hovered.bg_fill = c::FIELD_HOVER;
-        v.widgets.hovered.bg_stroke = Stroke::new(1.0, c::FIELD_LINE);
-        v.widgets.hovered.corner_radius = CornerRadius::same(5);
+        v.widgets.hovered.bg_stroke = Stroke::NONE;
+        v.widgets.hovered.corner_radius = CornerRadius::same(8);
         v.widgets.active.weak_bg_fill = c::FIELD_DOWN;
         v.widgets.active.bg_fill = c::FIELD_DOWN;
         v.widgets.active.bg_stroke = Stroke::new(1.0, c::FOCUS);
-        v.widgets.active.corner_radius = CornerRadius::same(5);
+        v.widgets.active.corner_radius = CornerRadius::same(8);
         v.widgets.open.weak_bg_fill = c::FIELD;
         v.widgets.open.bg_stroke = Stroke::new(1.0, c::FOCUS);
         v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, c::CARD_LINE);

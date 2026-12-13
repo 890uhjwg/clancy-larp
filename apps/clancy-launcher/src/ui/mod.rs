@@ -1205,12 +1205,20 @@ impl eframe::App for App {
         };
         // The side bar the window's full height (the mark at its top, the pages, the supporters),
         // then the footer (the status and PLAY) under the page.
-        egui::Panel::left("nav").exact_size(nav_w).resizable(false).frame(egui::Frame::new().fill(c::SIDE)).show(ui, |ui| self.nav(ui));
-        egui::Panel::bottom("footer").exact_size(72.0).frame(egui::Frame::new().fill(c::BASE)).show(ui, |ui| self.footer(ui, &ctx, 0.0));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(c::PAGE)).show(ui, |ui| {
+        egui::Panel::left("nav").exact_size(nav_w).resizable(false).frame(egui::Frame::new().fill(c::BASE)).show(ui, |ui| self.nav(ui));
+        egui::Panel::bottom("footer").exact_size(76.0).frame(egui::Frame::new().fill(c::BASE)).show(ui, |ui| self.footer(ui, &ctx, 0.0));
+        // The page on a rounded panel of its own, lifted off the window's ground.
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(c::BASE).inner_margin(egui::Margin { left: 0, right: 12, top: 12, bottom: 0 })).show(ui, |ui| {
+            egui::Frame::new().fill(c::PAGE).corner_radius(CornerRadius::same(14)).inner_margin(egui::Margin { left: 36, right: 14, top: 26, bottom: 6 }).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                egui::Frame::new().inner_margin(egui::Margin { left: 32, right: 32, top: 24, bottom: 24 }).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin { left: 0, right: 22, top: 0, bottom: 20 }).show(ui, |ui| {
                     ui.set_width((ui.available_width()).max(360.0));
+                    let (title, sub) = match PAGES[self.page].0 {
+                        "home" => (if self.ok() { self.t("hero_ready") } else { self.t("hero_missing") }, fmt(self.t("hero_sub"), &[&self.root.version])),
+                        id => (self.t(PAGES[self.page].1), self.t(&format!("sub_{id}")).to_owned()),
+                    };
+                    page_title(ui, title, &sub);
                     match self.page {
                         0 => self.page_home(ui),
                         1 => self.page_graphics(ui),
@@ -1219,6 +1227,7 @@ impl eframe::App for App {
                         _ => self.page_support(ui),
                     }
                 });
+            });
             });
         });
         self.s.set("last_tab", PAGES[self.page].0);

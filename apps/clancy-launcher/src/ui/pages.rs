@@ -7,84 +7,33 @@ use super::*;
 
 impl App {
     pub(super) fn page_home(&mut self, ui: &mut egui::Ui) {
-        self.hero(ui);
-        ui.add_space(18.0);
+        self.facts(ui);
         self.page_game(ui);
     }
 
-    /// Home's top: the mark large behind, the state, PLAY and two shortcuts, then the PC's facts.
-    fn hero(&mut self, ui: &mut egui::Ui) {
-        let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 196.0), Sense::hover());
-        let p = ui.painter();
-        // Charcoal going into deep red from the left, the mark faded on the right.
-        let mut mesh = egui::Mesh::default();
-        let (left, right) = (Color32::from_rgb(0x2A, 0x0D, 0x10), c::CARD);
-        mesh.colored_vertex(rect.left_top(), left);
-        mesh.colored_vertex(rect.right_top(), right);
-        mesh.colored_vertex(rect.right_bottom(), right);
-        mesh.colored_vertex(rect.left_bottom(), left);
-        mesh.add_triangle(0, 1, 2);
-        mesh.add_triangle(0, 2, 3);
-        p.add(egui::Shape::mesh(mesh));
-        p.rect_filled(Rect::from_min_size(rect.left_top(), vec2(3.0, rect.height())), 0.0, c::ACCENT);
-        let mark = Rect::from_center_size(pos2(rect.right() - 110.0, rect.center().y), vec2(150.0, 176.0));
-        super::brand::paint_mark_faded(&p.with_clip_rect(rect), mark, 0.16);
-        let ok = self.ok();
-        let x = rect.left() + 32.0;
-        let title = if ok { self.t("hero_ready") } else { self.t("hero_missing") };
-        let t = paint_text(ui, pos2(x, rect.top() + 28.0), Align2::LEFT_TOP, &title.to_uppercase(), cond(26.0), c::TEXT);
-        let sub = match &self.check {
-            Check::New(r) => fmt(self.t("upd_banner"), &[&r.version_text()]),
-            _ => fmt(self.t("hero_sub"), &[&self.root.version]),
-        };
-        paint_text(ui, pos2(x + 1.0, t.bottom() + 4.0), Align2::LEFT_TOP, &sub, desc(), if matches!(self.check, Check::New(_)) { c::ACCENT } else { c::SUB });
-        // PLAY, and the two things done most after it.
-        let row = Rect::from_min_size(pos2(x, rect.bottom() - 32.0 - 48.0), vec2(width - 64.0, 48.0));
-        let mut act = "";
-        ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(self.root.layer.is_some() && self.task.is_none(), |ui| {
-                    if play_button(ui, self.t("play"), 200.0, 48.0).on_hover_text(self.t("play_tip")).clicked() {
-                        act = "play";
-                    }
-                });
-                ui.add_space(8.0);
-                if button(ui, self.t("t_prepare"), false, 150.0, 48.0).on_hover_text(self.t("t_prepare_note")).clicked() {
-                    act = "prepare";
-                }
-                if button(ui, self.t("t_zip"), false, 150.0, 48.0).on_hover_text(self.t("t_zip_note")).clicked() {
-                    act = "zip";
-                }
-            });
-        });
-        match act {
-            "play" => self.play(ui.ctx(), 0),
-            "prepare" => self.prepare_shaders(),
-            "zip" => self.page = PAGES.iter().position(|p| p.0 == "support").unwrap_or(0),
-            _ => {}
-        }
-        // The PC's facts, as tags.
-        ui.add_space(10.0);
-        let mut facts: Vec<String> = Vec::new();
+    /// The PC's facts, a line of them each behind a dot.
+    fn facts(&mut self, ui: &mut egui::Ui) {
+        let mut facts: Vec<(Color32, String)> = Vec::new();
         if let Some(hw) = &self.hw {
-            facts.push(hw.gpu.clone());
-            facts.push(format!("{:.0} GB VRAM", hw.vram_gb));
-            facts.push(format!("{:.0} GB RAM", hw.ram_gb));
-            facts.push(format!("{}x{} {} Hz", hw.screen_w, hw.screen_h, hw.hz));
+            facts.push((c::GOOD, format!("{}  \u{00B7}  {:.0} GB", hw.gpu, hw.vram_gb)));
+            facts.push((c::GOOD, format!("{:.0} GB RAM", hw.ram_gb)));
+            facts.push((c::SUB, format!("{}x{}  {} Hz", hw.screen_w, hw.screen_h, hw.hz)));
             if let Some(d) = &hw.driver {
-                facts.push(format!("{} {}", self.t("hero_driver"), d.month_year()));
+                let old = d.age_days() > system::DRIVER_OLD_DAYS;
+                facts.push((if old { c::WARN } else { c::GOOD }, format!("{} {}", self.t("hero_driver"), d.month_year())));
             }
         }
-        facts.push(self.label_of("console", self.s.get("console")));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            for f in &facts {
-                egui::Frame::new().fill(c::CARD).stroke(Stroke::new(1.0, c::CARD_LINE)).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
-                    ui.label(RichText::new(f).font(small()).color(c::SUB));
-                });
-            }
-        });
+        facts.push((c::SUB, self.label_of("console", self.s.get("console"))));
+        // One wrapping line: each fact a coloured dot and its words, kept together.
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = ui.available_width();
+        for (n, (dot, f)) in facts.iter().enumerate() {
+            let gap = if n == 0 { "" } else { "      " };
+            job.append(&format!("{gap}\u{25CF} "), 0.0, egui::TextFormat { font_id: small(), color: *dot, ..Default::default() });
+            job.append(&f.replace(' ', "\u{00A0}"), 0.0, egui::TextFormat { font_id: small(), color: c::SUB, ..Default::default() });
+        }
+        ui.label(job);
+        ui.add_space(10.0);
     }
 
     pub(super) fn page_graphics(&mut self, ui: &mut egui::Ui) {
@@ -95,20 +44,9 @@ impl App {
 
     pub(super) fn page_game_mods(&mut self, ui: &mut egui::Ui) {
         let tabs = [self.t("tab_options"), self.t("tab_mods")];
-        ui.horizontal(|ui| {
-            for (n, label) in tabs.iter().enumerate() {
-                let sel = self.game_tab == n;
-                let b = egui::Button::new(RichText::new(*label).font(body()).color(if sel { c::WHITE } else { c::TEXT }))
-                    .fill(if sel { c::ACCENT } else { c::FIELD })
-                    .stroke(if sel { Stroke::NONE } else { Stroke::new(1.0, c::FIELD_LINE) })
-                    .corner_radius(CornerRadius::same(5))
-                    .min_size(vec2(120.0, 32.0));
-                if ui.add(b).clicked() {
-                    self.game_tab = n;
-                }
-            }
-        });
-        ui.add_space(8.0);
+        if let Some(n) = text_tabs(ui, &tabs, self.game_tab) {
+            self.game_tab = n;
+        }
         if self.game_tab == 0 {
             self.page_options(ui);
         } else {
