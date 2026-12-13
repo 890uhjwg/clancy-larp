@@ -46,6 +46,16 @@ pub(super) fn paint_mark(painter: &egui::Painter, rect: Rect) {
     painter.extend(mark_shapes(rect));
 }
 
+/// Paints the mark in `rect` at `alpha` (0 to 1) of its colours: a watermark.
+pub(super) fn paint_mark_faded(painter: &egui::Painter, rect: Rect, alpha: f32) {
+    painter.extend(mark_shapes(rect).into_iter().map(|mut shape| {
+        if let Shape::Path(path) = &mut shape {
+            path.fill = path.fill.gamma_multiply(alpha);
+        }
+        shape
+    }));
+}
+
 /// Whether `(x, y)` lies in the convex clockwise polygon `points`.
 fn inside(points: &[(f32, f32)], x: f32, y: f32) -> bool {
     (0..points.len()).all(|i| {

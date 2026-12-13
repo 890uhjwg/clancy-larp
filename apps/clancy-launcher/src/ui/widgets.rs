@@ -15,20 +15,24 @@ pub(super) fn paint_text(ui: &egui::Ui, pos: egui::Pos2, anchor: Align2, s: &str
 /// A section heading (upper case, dim).
 pub(super) fn head(ui: &mut egui::Ui, s: &str, first: bool) {
     if !first {
-        ui.add_space(12.0);
+        ui.add_space(22.0);
     }
-    ui.add_space(4.0);
-    ui.label(RichText::new(s.to_uppercase()).font(cond(11.5)).color(c::SUB));
-    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(3.0, 14.0), Sense::hover());
+        ui.painter().rect_filled(r, 0.0, c::ACCENT);
+        ui.add_space(4.0);
+        ui.label(RichText::new(s.to_uppercase()).font(cond(12.5)).color(c::SUB));
+    });
+    ui.add_space(6.0);
 }
 
 /// A card: the title and its note on the left, the control on the right.
 pub(super) fn card(ui: &mut egui::Ui, title: &str, note: &str, enabled: bool, control: impl FnOnce(&mut egui::Ui)) {
+    // Rows of a section touch, a hairline of the page between them: one block of rows.
     egui::Frame::new()
         .fill(c::CARD)
-        .stroke(Stroke::new(1.0, c::CARD_LINE))
-        .corner_radius(CornerRadius::same(6))
-        .inner_margin(egui::Margin::symmetric(16, 10))
+        .corner_radius(CornerRadius::ZERO)
+        .inner_margin(egui::Margin::symmetric(18, 12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             egui::Sides::new().shrink_left().spacing(24.0).show(
@@ -46,7 +50,7 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, note: &str, enabled: bool, co
                 },
             );
         });
-    ui.add_space(4.0);
+    ui.add_space(1.0);
 }
 
 /// An on/off switch (42 x 22) with "On"/"Off" beside it; true when it changed.
@@ -125,25 +129,51 @@ pub(super) fn button(ui: &mut egui::Ui, s: &str, primary: bool, min_width: f32, 
     let b = egui::Button::new(RichText::new(s).color(color).font(if primary { cond(17.0) } else { body() }))
         .fill(fill)
         .stroke(stroke)
-        .corner_radius(CornerRadius::same(if primary { 6 } else { 5 }))
+        .corner_radius(CornerRadius::same(2))
         .min_size(vec2(min_width, height));
     let r = ui.add(b);
     if primary && enabled && r.hovered() {
-        ui.painter().rect_filled(r.rect, CornerRadius::same(6), Color32::from_white_alpha(14));
+        ui.painter().rect_filled(r.rect, CornerRadius::same(2), Color32::from_white_alpha(14));
     }
     r
 }
 
+/// The big PLAY button: a triangle drawn before the word (the condensed font has no such
+/// glyph), `width` by `height`, signal red.
+pub(super) fn play_button(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let on = ui.is_enabled();
+    let fill = if !on {
+        c::OFF
+    } else if resp.is_pointer_button_down_on() {
+        c::ACCENT_DOWN
+    } else if resp.hovered() {
+        c::ACCENT_HOVER
+    } else {
+        c::ACCENT
+    };
+    ui.painter().rect_filled(r, CornerRadius::same(2), fill);
+    let font = cond(18.0);
+    let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font.clone(), c::TEXT).size().x);
+    let left = r.center().x - (13.0 + 12.0 + tw) / 2.0;
+    let cy = r.center().y;
+    let h = 13.0 * 0.58;
+    let color = if on { c::WHITE } else { c::DIM };
+    ui.painter().add(egui::Shape::convex_polygon(vec![pos2(left, cy - h), pos2(left + 13.0, cy), pos2(left, cy + h)], color, Stroke::NONE));
+    paint_text(ui, pos2(left + 25.0, cy), Align2::LEFT_CENTER, label, font, color);
+    resp
+}
+
 /// An information bar (`warn`: the warning's colour and glyph).
 pub(super) fn banner(ui: &mut egui::Ui, s: &str, warn: bool) {
-    egui::Frame::new().fill(c::CARD).corner_radius(CornerRadius::same(6)).inner_margin(egui::Margin { left: 44, right: 16, top: 11, bottom: 11 }).show(ui, |ui| {
+    egui::Frame::new().fill(c::CARD).corner_radius(CornerRadius::ZERO).inner_margin(egui::Margin { left: 44, right: 16, top: 11, bottom: 11 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.add(egui::Label::new(RichText::new(s).font(desc()).color(c::BANNER_TEXT)).wrap());
         let r = ui.min_rect();
         let outer = r.expand2(vec2(0.0, 11.0));
         let left = outer.left() - 44.0;
-        ui.painter().rect_filled(Rect::from_min_size(pos2(left, outer.top() + 6.0), vec2(3.0, outer.height() - 12.0)), 1.0, if warn { c::WARN } else { c::SUB });
+        ui.painter().rect_filled(Rect::from_min_size(pos2(left, outer.top()), vec2(3.0, outer.height())), 0.0, if warn { c::WARN } else { c::ACCENT_DOWN });
         paint_text(ui, pos2(left + 24.0, outer.center().y), Align2::CENTER_CENTER, if warn { "\u{E7BA}" } else { "\u{E946}" }, icon(11.0), if warn { c::WARN } else { c::SUB });
     });
-    ui.add_space(4.0);
+    ui.add_space(6.0);
 }

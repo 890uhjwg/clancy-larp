@@ -34,7 +34,6 @@ pub(super) mod ui_colors {
     pub const NAV_HOVER: Color32 = Color32::from_rgb(0x16, 0x16, 0x18);
     pub const NAV_SEL: Color32 = Color32::from_rgb(0x1C, 0x1C, 0x1F);
     pub const NAV_TEXT: Color32 = Color32::from_rgb(0xBD, 0xB6, 0xAC);
-    pub const NAV_HINT: Color32 = Color32::from_rgb(0x5E, 0x5B, 0x5E);
     pub const BANNER_TEXT: Color32 = Color32::from_rgb(0xD8, 0xD1, 0xC6);
     pub const KEYCAP: Color32 = Color32::from_rgb(0x4A, 0x48, 0x4A);
 }

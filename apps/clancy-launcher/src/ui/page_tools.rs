@@ -41,7 +41,7 @@ impl App {
         let keys = ["b_open", "b_zip", "b_clear", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset", "b_donate", "b_pix_copy"];
         let bw = keys.iter().map(|k| ui.fonts_mut(|f| f.layout_no_wrap(self.t(k).to_owned(), body(), c::TEXT).size().x) + 36.0).fold(120.0, f32::max);
         let layer = self.root.layer.clone();
-        head(ui, self.t("grp_files"), true);
+        head(ui, self.t("grp_files"), false);
         self.toggle_card(ui, "save_backup", "save_backup", "save_backup_note", true);
         self.toggle_card(ui, "memory_check", "mem_check", "mem_check_note", true);
         let mut act = "";
@@ -80,6 +80,7 @@ impl App {
         self.cache_folder_card(ui, bw);
         self.tdr_card(ui, bw);
         head(ui, self.t("grp_launcher"), false);
+        self.toggle_card(ui, "close_on_play", "close_on_play", "", true);
         card(ui, self.t("t_reset"), self.t("t_reset_note"), true, |ui| {
             if button(ui, self.t("b_reset"), false, bw, 32.0).clicked() {
                 act = "reset";

@@ -1,4 +1,4 @@
-//! The window's frame: its header, the pages' bar on the left and the footer with PLAY.
+//! The window's frame: the side bar (the mark, the pages, the supporters) and the footer (the status and PLAY).
 
 use super::*;
 
@@ -29,28 +29,15 @@ impl App {
         changed
     }
 
-    pub(super) fn header(&mut self, ui: &mut egui::Ui) {
-        let rect = ui.max_rect();
-        // The mark, then the name beside it.
-        let mark = Rect::from_min_size(pos2(rect.left() + 18.0, rect.top() + 11.0), vec2(34.0, 40.0));
-        super::brand::paint_mark(ui.painter(), mark);
-        let brand = paint_text(ui, pos2(mark.right() + 12.0, rect.top() + 10.0), Align2::LEFT_TOP, "CLANCY", cond(25.0), c::TEXT);
-        let (sub, color) = match &self.check {
-            Check::New(r) => (format!("v{}  ·  {}", self.root.version, fmt(self.t("upd_banner"), &[&r.version_text()])), c::ACCENT),
-            _ => (format!("v{}  ·  {}", self.root.version, self.t("subtitle")), c::SUB),
-        };
-        paint_text(ui, pos2(brand.left() + 3.0, brand.bottom() - 4.0), Align2::LEFT_TOP, &sub, desc(), color);
-        // The language, then the status pill to its left.
+    /// The launcher's language, a row of the Support page.
+    pub(super) fn language_row(&mut self, ui: &mut egui::Ui) {
         let mut lang_value = self.lang.code().to_owned();
         let langs: Vec<String> = Lang::ALL.iter().map(|l| l.code().to_owned()).collect();
         let names: Vec<String> = Lang::ALL.iter().map(|l| l.name().to_owned()).collect();
-        let lang_rect = Rect::from_min_size(pos2(rect.right() - 24.0 - 150.0, rect.center().y - 16.0), vec2(150.0, 32.0));
         let mut changed = false;
-        ui.scope_builder(egui::UiBuilder::new().max_rect(lang_rect), |ui| {
-            changed = picker(ui, "ui_language", &langs, &names, &mut lang_value, 140.0);
-        })
-        .response
-        .on_hover_text(self.t("lang_tip"));
+        card(ui, self.t("lang_title"), self.t("lang_tip"), true, |ui| {
+            changed = picker(ui, "ui_language", &langs, &names, &mut lang_value, 220.0);
+        });
         if changed {
             self.s.set("ui_language", lang_value.as_str());
             self.lang = App::lang_of(&lang_value);
@@ -59,50 +46,39 @@ impl App {
             }
             self.lang_arg = None;
         }
-        let ok = self.ok();
-        let label = if ok { self.t("ready") } else { self.t("missing") };
-        let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), strong(), c::TEXT).size().x) + 44.0;
-        let pill = Rect::from_min_size(pos2(lang_rect.left() - 12.0 - w, rect.center().y - 14.0), vec2(w, 28.0));
-        let resp = ui.interact(pill, ui.scope_id().with("pill"), if ok { Sense::hover() } else { Sense::click() });
-        let p = ui.painter();
-        if ok {
-            p.rect_filled(pill, CornerRadius::same(14), c::CARD);
-            p.rect_stroke(pill, CornerRadius::same(14), Stroke::new(1.0, c::CARD_LINE), StrokeKind::Inside);
-            p.circle_filled(pos2(pill.left() + 17.0, pill.center().y), 4.0, c::GOOD);
-            paint_text(ui, pos2(pill.left() + 28.0, pill.center().y), Align2::LEFT_CENTER, label, strong(), c::TEXT);
-        } else {
-            p.rect_filled(pill, CornerRadius::same(14), if resp.hovered() { c::ACCENT_HOVER } else { c::ACCENT });
-            p.circle_filled(pos2(pill.left() + 17.0, pill.center().y), 4.0, c::WHITE);
-            paint_text(ui, pos2(pill.left() + 28.0, pill.center().y), Align2::LEFT_CENTER, label, strong(), c::WHITE);
-            if resp.on_hover_text(self.t("missing_tip")).clicked() {
-                self.page = 0;
-            }
-        }
     }
 
     pub(super) fn nav(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
         ui.painter().vline(rect.right() - 0.5, rect.y_range(), Stroke::new(1.0, c::LINE));
+        // The mark and the name, the version under them.
+        let mark = Rect::from_min_size(pos2(rect.left() + 22.0, rect.top() + 22.0), vec2(30.0, 36.0));
+        super::brand::paint_mark(ui.painter(), mark);
+        let name = paint_text(ui, pos2(mark.right() + 12.0, mark.center().y - 2.0), Align2::LEFT_CENTER, "CLANCY", cond(22.0), c::TEXT);
+        paint_text(ui, pos2(name.left() + 1.0, name.bottom() - 2.0), Align2::LEFT_TOP, &format!("v{}", self.root.version), small(), c::DIM);
+        let top = mark.bottom() + 34.0;
+        const ROW: f32 = 44.0;
         for (n, (_, key, glyph)) in PAGES.iter().enumerate() {
-            let r = Rect::from_min_size(pos2(rect.left(), rect.top() + 14.0 + 48.0 * n as f32), vec2(rect.width() - 1.0, 46.0));
+            let r = Rect::from_min_size(pos2(rect.left() + 12.0, top + (ROW + 4.0) * n as f32), vec2(rect.width() - 25.0, ROW));
             let resp = ui.interact(r, ui.scope_id().with(("nav", n)), Sense::click()).on_hover_text(fmt(self.t("nav_tip"), &[&format!("Ctrl+{}", n + 1)]));
             if resp.clicked() {
                 self.page = n;
             }
             let sel = self.page == n;
             let p = ui.painter();
-            p.rect_filled(r, 0.0, if sel { c::NAV_SEL } else if resp.hovered() { c::NAV_HOVER } else { c::SIDE });
-            if sel {
-                p.rect_filled(Rect::from_min_size(pos2(r.left(), r.top() + 8.0), vec2(3.0, r.height() - 16.0)), 0.0, c::ACCENT);
+            if sel || resp.hovered() {
+                p.rect_filled(r, CornerRadius::same(2), if sel { c::NAV_SEL } else { c::NAV_HOVER });
             }
-            paint_text(ui, pos2(r.left() + 32.0, r.center().y), Align2::CENTER_CENTER, &glyph.to_string(), icon(13.0), if sel { c::TEXT } else { c::SUB });
-            paint_text(ui, pos2(r.left() + 56.0, r.center().y), Align2::LEFT_CENTER, self.t(key), head_font(11.5), if sel || resp.hovered() { c::TEXT } else { c::NAV_TEXT });
-            paint_text(ui, pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, &format!("Ctrl+{}", n + 1), small(), c::NAV_HINT);
+            if sel {
+                p.rect_filled(Rect::from_min_size(r.left_top(), vec2(3.0, r.height())), 0.0, c::ACCENT);
+            }
+            paint_text(ui, pos2(r.left() + 26.0, r.center().y), Align2::CENTER_CENTER, &glyph.to_string(), icon(13.0), if sel { c::ACCENT } else { c::SUB });
+            paint_text(ui, pos2(r.left() + 50.0, r.center().y), Align2::LEFT_CENTER, self.t(key), head_font(12.5), if sel || resp.hovered() { c::TEXT } else { c::NAV_TEXT });
         }
         // The donation link at the bottom of the side bar, on every page: opens the page, nothing
         // more. Left out where the window is too short for it below the pages.
-        let below = rect.top() + 14.0 + 48.0 * PAGES.len() as f32 + 12.0;
-        let r = Rect::from_min_size(pos2(rect.left() + 16.0, rect.bottom() - 16.0 - 36.0), vec2(rect.width() - 33.0, 36.0));
+        let below = top + (ROW + 4.0) * PAGES.len() as f32 + 12.0;
+        let r = Rect::from_min_size(pos2(rect.left() + 12.0, rect.bottom() - 18.0 - 40.0), vec2(rect.width() - 25.0, 40.0));
         // Above it, the supporters' names, amounts and messages running right to left (the list
         // the project publishes; nothing when it could not be read). It opens the page too.
         let strip = Rect::from_min_size(pos2(r.left(), r.top() - 8.0 - 20.0), vec2(r.width(), 20.0));
@@ -128,8 +104,8 @@ impl App {
         if r.top() >= below {
             let resp = ui.interact(r, ui.scope_id().with("donate"), Sense::click());
             let p = ui.painter();
-            p.rect_filled(r, CornerRadius::same(6), if resp.is_pointer_button_down_on() { c::FIELD_DOWN } else if resp.hovered() { c::FIELD_HOVER } else { c::CARD });
-            p.rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, if resp.hovered() { c::FIELD_LINE } else { c::CARD_LINE }), StrokeKind::Inside);
+            p.rect_filled(r, CornerRadius::same(2), if resp.is_pointer_button_down_on() { c::FIELD_DOWN } else if resp.hovered() { c::FIELD_HOVER } else { c::CARD });
+            p.rect_filled(Rect::from_min_size(r.left_top(), vec2(3.0, r.height())), 0.0, c::ACCENT_DOWN);
             let label = self.t("donate");
             let fits = ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), body(), c::TEXT).size().x) <= r.width() - 16.0;
             paint_text(ui, r.center(), Align2::CENTER_CENTER, label, if fits { body() } else { small() }, if resp.hovered() { c::TEXT } else { c::NAV_TEXT });
@@ -149,7 +125,9 @@ impl App {
         let play_rect = Rect::from_min_size(pos2(rect.right() - 24.0 - play_w, rect.center().y - 24.0), vec2(play_w, 48.0));
         let enabled = self.root.layer.is_some() && self.task.is_none();
         let mut clicked = false;
-        ui.scope_builder(egui::UiBuilder::new().max_rect(play_rect), |ui| {
+        // On Home, PLAY is its top block's: the footer keeps the status only.
+        let home = PAGES[self.page].0 == "home";
+        if !home { ui.scope_builder(egui::UiBuilder::new().max_rect(play_rect), |ui| {
             ui.add_enabled_ui(enabled, |ui| {
                 let (r, resp) = ui.allocate_exact_size(vec2(play_w, 48.0), Sense::click());
                 let on = ui.is_enabled();
@@ -170,9 +148,9 @@ impl App {
                 } else {
                     c::ACCENT
                 };
-                ui.painter().rect_filled(r, CornerRadius::same(6), fill);
+                ui.painter().rect_filled(r, CornerRadius::same(2), fill);
                 if ending {
-                    ui.painter().rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, c::BAD), StrokeKind::Inside);
+                    ui.painter().rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, c::BAD), StrokeKind::Inside);
                 }
                 if resp.has_focus() {
                     ui.painter().rect_stroke(r.shrink(3.0), CornerRadius::same(4), Stroke::new(1.5, c::WHITE), StrokeKind::Inside);
@@ -192,37 +170,26 @@ impl App {
                 let r = resp;
                 clicked = r.on_hover_text(self.t(if ending { "end_game_tip" } else { "play_tip" })).clicked();
             });
-        });
+        }); }
         // The Enter keycap left of PLAY.
         let kw = ui.fonts_mut(|f| f.layout_no_wrap("Enter".to_owned(), small(), c::SUB).size().x) + 16.0;
         let key = Rect::from_min_size(pos2(play_rect.left() - 12.0 - kw, rect.center().y - 11.0), vec2(kw, 22.0));
-        let mut close = self.s.on("close_on_play");
-        let cap = self.t("close_on_play");
-        let toggle_x = rect.left() + nav_w + 24.0;
-        let cap_w = ui.fonts_mut(|f| f.layout_no_wrap(cap.to_owned(), body(), c::TEXT).size().x);
-        let collides = toggle_x + 44.0 + 12.0 + cap_w + 12.0 > key.left();
-        if !collides {
+        // The status on the left: ready, or what is missing (a click shows Home's status).
+        let ok = self.ok();
+        let status = if ok { self.t("ready") } else { self.t("missing") };
+        let sr = paint_text(ui, pos2(rect.left() + 32.0 + 16.0, rect.center().y), Align2::LEFT_CENTER, status, strong(), if ok { c::TEXT } else { c::ACCENT });
+        ui.painter().circle_filled(pos2(rect.left() + 32.0 + 4.0, rect.center().y), 4.5, if ok { c::GOOD } else { c::ACCENT });
+        let sresp = ui.interact(sr.expand(6.0), ui.scope_id().with("status"), Sense::click());
+        if !ok && sresp.on_hover_text(self.t("missing_tip")).clicked() {
+            self.page = 0;
+        }
+        // The Enter keycap beside PLAY, where it fits right of the status.
+        if !home && key.left() > sr.right() + 24.0 {
             let p = ui.painter();
-            p.rect_stroke(key, CornerRadius::same(4), Stroke::new(1.0, c::KEYCAP), StrokeKind::Inside);
+            p.rect_stroke(key, CornerRadius::same(2), Stroke::new(1.0, c::KEYCAP), StrokeKind::Inside);
             paint_text(ui, key.center(), Align2::CENTER_CENTER, "Enter", small(), c::SUB);
         }
-        let tx = if collides { rect.left() + 20.0 } else { toggle_x };
-        let tr = Rect::from_min_size(pos2(tx, rect.center().y - 15.0), vec2(44.0 + 12.0 + cap_w + 4.0, 30.0));
-        let resp = ui.interact(tr, ui.scope_id().with("close_on_play"), Sense::click());
-        if resp.clicked() {
-            close = !close;
-        }
-        let sw = Rect::from_min_size(pos2(tr.left() + 3.0, tr.center().y - 11.0), vec2(42.0, 22.0));
-        let p = ui.painter();
-        if close {
-            p.rect_filled(sw, CornerRadius::same(11), if resp.hovered() { c::ACCENT_HOVER } else { c::ACCENT });
-            p.circle_filled(pos2(sw.right() - 11.0, sw.center().y), 6.0, c::WHITE);
-        } else {
-            p.rect_stroke(sw, CornerRadius::same(11), Stroke::new(1.5, if resp.hovered() { c::TEXT } else { c::SUB }), StrokeKind::Inside);
-            p.circle_filled(pos2(sw.left() + 11.0, sw.center().y), 6.0, if resp.hovered() { c::TEXT } else { c::SUB });
-        }
-        paint_text(ui, pos2(sw.right() + 12.0, tr.center().y), Align2::LEFT_CENTER, cap, body(), c::TEXT);
-        self.s.set("close_on_play", if close { "on" } else { "off" });
+        let _ = nav_w;
         if clicked && ending {
             self.ask(self.t("m_end_game"), Kind::Question, Then::EndOnly(self.running.1.clone()));
         } else if clicked {
