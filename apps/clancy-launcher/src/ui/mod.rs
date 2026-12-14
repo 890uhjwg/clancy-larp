@@ -15,7 +15,7 @@ use crate::settings::Settings;
 use crate::system::{self, Hardware, RES_SIZES};
 use crate::texts::{Lang, fmt, text};
 use crate::update::{self, Progress, Release};
-use crate::{keymap, nativekeys, deps, donors, mods, optiscaler, options, play, services};
+use crate::{cachesize, keymap, nativekeys, deps, donors, mods, optiscaler, options, play, services};
 
 mod brand;
 mod theme;
@@ -96,6 +96,12 @@ enum Then {
     Update(Release),
     /// The shader cache's folder emptied.
     ClearCache(PathBuf),
+    /// The pipeline folders of other drivers or cards removed.
+    RemoveOld(Vec<PathBuf>),
+    /// Removing them declined at this size (MiB): not offered again before they grow 2 GB more.
+    DeclineOld(u64),
+    /// The driver's shader caches emptied.
+    ClearDriver(Vec<PathBuf>),
     /// The shader cache's contents moved to the folder just chosen.
     MoveCache(PathBuf, PathBuf),
     Reset,
@@ -159,6 +165,11 @@ pub struct App {
     /// The native keyboard and mouse controls were set up once by themselves this session (or
     /// tried): not again until the player asks.
     keys_tried: bool,
+    /// The shader caches' sizes (Support), and the thread measuring them.
+    cache_sizes: Option<cachesize::Sizes>,
+    cache_sizes_rx: Option<Receiver<cachesize::Sizes>>,
+    /// Removing the old pipeline folders was offered this session.
+    old_offered: bool,
     /// The key editor waiting for a key for this function of `keymap::FUNCTIONS`, and whether
     /// every key was up since (so the click that started it is not taken).
     key_wait: Option<(usize, bool)>,
@@ -234,6 +245,9 @@ impl App {
             donors: (String::new(), None),
             preparing: None,
             keys_tried: false,
+            cache_sizes: None,
+            cache_sizes_rx: None,
+            old_offered: false,
             key_wait: None,
             key_note: String::new(),
             game_tab: 0,
@@ -411,6 +425,32 @@ impl App {
             Then::ClearCache(dir) => {
                 services::clear_cache(&dir);
                 self.cache_mb = None;
+                self.cache_sizes = None;
+            }
+            Then::RemoveOld(dirs) => {
+                if paths::game_running() {
+                    self.say(self.t("m_close_game"), Kind::Warning);
+                } else {
+                    let freed = self.cache_sizes.as_ref().map_or(0, |s| s.old_mb);
+                    let stayed = cachesize::remove(&dirs);
+                    self.cache_mb = None;
+                    self.cache_sizes = None;
+                    if stayed == 0 {
+                        self.say(fmt(self.t("m_cache_old_removed"), &[&cachesize::gb(freed, self.comma())]), Kind::Info);
+                    } else {
+                        self.say(self.t("m_cache_in_use"), Kind::Warning);
+                    }
+                }
+            }
+            Then::DeclineOld(mb) => self.s.set("cache_old_seen", mb.to_string()),
+            Then::ClearDriver(dirs) => {
+                if paths::game_running() {
+                    self.say(self.t("m_close_game"), Kind::Warning);
+                } else {
+                    let stayed: usize = dirs.iter().map(|d| cachesize::empty(d)).sum();
+                    self.cache_sizes = None;
+                    self.say(self.t(if stayed == 0 { "m_driver_cleared" } else { "m_cache_in_use" }).to_owned(), if stayed == 0 { Kind::Info } else { Kind::Warning });
+                }
             }
             Then::MoveCache(from, to) => {
                 if paths::game_running() {
@@ -1067,7 +1107,38 @@ impl App {
         self.task = Some(Task { work, progress, done: rx });
     }
 
+    /// Whether numbers in this language take a decimal comma.
+    fn comma(&self) -> bool {
+        !matches!(self.lang.code(), "en" | "zh-CN" | "zh-TW")
+    }
+
     fn poll(&mut self, ctx: &egui::Context) {
+        // The shader caches' sizes, measured once (again after a cleanup); with old pipeline
+        // folders past 3 GB, their removal is offered once a session.
+        if self.cache_sizes.is_none()
+            && self.cache_sizes_rx.is_none()
+            && let Some(layer) = &self.root.layer
+        {
+            let cache = paths::cache_dir(&layer.home, self.s.get("cache_dir"));
+            let (tx, rx) = channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(cachesize::measure(&cache));
+            });
+            self.cache_sizes_rx = Some(rx);
+        }
+        if let Some(rx) = &self.cache_sizes_rx
+            && let Ok(sizes) = rx.try_recv()
+        {
+            self.cache_sizes_rx = None;
+            let seen = self.s.get("cache_old_seen").parse::<u64>().unwrap_or(0);
+            if !self.old_offered && sizes.old_mb >= 3072 && sizes.old_mb >= seen + 2048 && !paths::game_running() {
+                self.old_offered = true;
+                let text = fmt(self.t("m_cache_old_offer"), &[&cachesize::gb(sizes.old_mb, self.comma())]);
+                self.ask_or(text, Kind::Question, Then::RemoveOld(sizes.old.clone()), Then::DeclineOld(sizes.old_mb));
+            }
+            self.cache_sizes = Some(sizes);
+            ctx.request_repaint();
+        }
         // The native keyboard and mouse controls, on by default: set up in the game's folder by
         // themselves once a session, when it has the game and not them yet.
         if !self.keys_tried && self.task.is_none() && self.ok() && self.s.on("native_keys") {

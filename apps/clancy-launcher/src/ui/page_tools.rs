@@ -38,7 +38,7 @@ impl App {
     }
 
     pub(super) fn page_tools(&mut self, ui: &mut egui::Ui) {
-        let keys = ["b_open", "b_zip", "b_clear", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset", "b_donate", "b_pix_copy"];
+        let keys = ["b_open", "b_zip", "b_clear", "b_clear_old", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset", "b_donate", "b_pix_copy"];
         let bw = keys.iter().map(|k| ui.fonts_mut(|f| f.layout_no_wrap(self.t(k).to_owned(), body(), c::TEXT).size().x) + 36.0).fold(120.0, f32::max);
         let layer = self.root.layer.clone();
         head(ui, self.t("grp_files"), false);
@@ -63,11 +63,37 @@ impl App {
                 act = "import";
             }
         });
-        card(ui, self.t("t_cache"), self.t("t_cache_note"), true, |ui| {
+        // The shader caches: Clancy's (this version's and the old ones'), the driver's, and the
+        // preparation of the shaders.
+        head(ui, self.t("grp_cache"), false);
+        let comma = self.comma();
+        let sizes = self.cache_sizes.clone();
+        let note = match &sizes {
+            None => self.t("cache_measuring").to_owned(),
+            Some(z) => fmt(self.t("t_cache_sizes"), &[&cachesize::gb(z.total_mb, comma), &cachesize::gb(z.total_mb.saturating_sub(z.old_mb), comma), &cachesize::gb(z.old_mb, comma)]),
+        };
+        card(ui, self.t("t_cache"), &format!("{note}. {}", self.t("t_cache_note")), true, |ui| {
             if button(ui, self.t("b_clear"), false, bw, 32.0).clicked() {
                 act = "cache";
             }
+            let old = sizes.as_ref().is_some_and(|z| !z.old.is_empty());
+            if ui.add_enabled_ui(old, |ui| button(ui, self.t("b_clear_old"), false, bw, 32.0)).inner.clicked() {
+                act = "cache_old";
+            }
         });
+        if let Some(z) = &sizes
+            && !z.drivers.is_empty()
+        {
+            // Those under 100 MB are not named (they are emptied with the others).
+            let big: Vec<_> = z.drivers.iter().filter(|(_, _, mb)| *mb >= 100).collect();
+            let shown = if big.is_empty() { z.drivers.iter().collect() } else { big };
+            let list = shown.iter().map(|(name, _, mb)| format!("{name} {} GB", cachesize::gb(*mb, comma))).collect::<Vec<_>>().join(" · ");
+            card(ui, self.t("t_driver_cache"), &format!("{list}. {}", self.t("t_driver_cache_note")), true, |ui| {
+                if button(ui, self.t("b_clear"), false, bw, 32.0).clicked() {
+                    act = "driver_cache";
+                }
+            });
+        }
         let preparing = self.preparing.as_ref().map(|(_, began)| clock(began.elapsed()));
         card(ui, self.t("t_prepare"), self.t("t_prepare_note"), self.preparing.is_none() && self.task.is_none(), |ui| {
             if button(ui, self.t("b_prepare"), false, bw, 32.0).clicked() {
@@ -158,6 +184,19 @@ impl App {
                     && services::log_zip(&l).is_none()
                 {
                     self.say(self.t("m_no_zip"), Kind::Warning);
+                }
+            }
+            "cache_old" => {
+                if let Some(z) = &self.cache_sizes {
+                    let ask = fmt(self.t("m_cache_old_ask"), &[&cachesize::gb(z.old_mb, self.comma())]);
+                    self.ask(ask, Kind::Question, Then::RemoveOld(z.old.clone()));
+                }
+            }
+            "driver_cache" => {
+                if let Some(z) = &self.cache_sizes {
+                    let total: u64 = z.drivers.iter().map(|(_, _, mb)| mb).sum();
+                    let ask = fmt(self.t("m_driver_ask"), &[&cachesize::gb(total, self.comma())]);
+                    self.ask(ask, Kind::Question, Then::ClearDriver(z.drivers.iter().map(|(_, d, _)| d.clone()).collect()));
                 }
             }
             "cache" => {
