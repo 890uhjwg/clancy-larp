@@ -12,6 +12,10 @@ pub const RES_SIZES: [&str; 12] =
 #[derive(Clone, Debug)]
 pub struct Hardware {
     pub gpu: String,
+    /// The processor's name as the registry has it, and the threads Windows gives a program
+    /// (0: unknown).
+    pub cpu: String,
+    pub threads: u32,
     pub vram_gb: f64,
     pub screen_w: u32,
     pub screen_h: u32,
@@ -335,7 +339,44 @@ pub fn hardware(layer: Option<&Layer>) -> Hardware {
     let (w, h, hz) = screen();
     let (ram, _) = memory();
     let driver = driver_of(&gpu);
-    Hardware { gpu, vram_gb, screen_w: w, screen_h: h, hz, ram_gb: ram as f64 / f64::from(1u32 << 30), driver, rebar, bar, bar_none }
+    let cpu = reg_text(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").map(|n| n.trim().to_owned()).unwrap_or_default();
+    let threads = std::thread::available_parallelism().map_or(0, |n| n.get() as u32);
+    Hardware { gpu, cpu, threads, vram_gb, screen_w: w, screen_h: h, hz, ram_gb: ram as f64 / f64::from(1u32 << 30), driver, rebar, bar, bar_none }
+}
+
+/// The crowd and traffic suggested for the processor of `hw` (the game's own `crowd_density`
+/// and `traffic_density`): a weak processor holds the frame with many people and cars, so 50 %
+/// up to 4 threads, 75 % up to 8, 100 % beyond; an old Xeon E5 (many threads, each slow) at
+/// most 75 %. `None` where the processor is unknown.
+pub fn population_for(hw: &Hardware) -> Option<&'static str> {
+    let by_threads = match hw.threads {
+        0 => return None,
+        1..=4 => "50%",
+        5..=8 => "75%",
+        _ => "100%",
+    };
+    let name = hw.cpu.to_ascii_uppercase();
+    let old_server = name.contains("XEON") && name.contains("E5-");
+    Some(if old_server && by_threads == "100%" { "75%" } else { by_threads })
+}
+
+/// A processor's registry name without its marks and clock: "Intel(R) Core(TM) i5-13600KF"
+/// becomes "Intel Core i5-13600KF", "AMD Ryzen 5 5600 6-Core Processor" "AMD Ryzen 5 5600".
+pub fn cpu_short(name: &str) -> String {
+    let mut s = name.replace("(R)", "").replace("(TM)", "").replace("(tm)", "");
+    if let Some(i) = s.find(" @ ") {
+        s.truncate(i);
+    }
+    let words: Vec<&str> = s
+        .split_whitespace()
+        .filter(|w| !w.eq_ignore_ascii_case("CPU") && !w.eq_ignore_ascii_case("Processor") && !w.to_ascii_lowercase().ends_with("-core"))
+        .collect();
+    if words.is_empty() { "?".to_owned() } else { words.join(" ") }
+}
+
+/// The game's own options the suggestion sets for `hw` (in its `settings.ini`).
+pub fn recommendation_game(hw: &Hardware) -> Vec<(&'static str, String)> {
+    population_for(hw).map_or_else(Vec::new, |part| vec![("crowd_density", part.to_owned()), ("traffic_density", part.to_owned())])
 }
 
 /// The version of [`recommendation`]: a launcher that finds an older one in its settings
@@ -345,8 +386,9 @@ pub fn hardware(layer: Option<&Layer>) -> Hardware {
 /// FSR's anti-aliasing alone) suggested only up to 1080p: it had been on every card of 12 GB
 /// and more up to 1440p, where the card bound the frame (2560x1440 on an RX 7800 XT: 30 fps,
 /// the card 98 % busy), so players took the layer for slow; a part of the output below 1440p
-/// no smaller than ultra quality's, to stay sharp.
-pub const RECO_VERSION: &str = "3";
+/// no smaller than ultra quality's, to stay sharp. 4 (1.8.5): the crowd and traffic by the
+/// processor ([`recommendation_game`]).
+pub const RECO_VERSION: &str = "4";
 
 /// The suggestion for `hw`: resolution, upscaler, frame rate, texture detail, console,
 /// streaming budget, texture upgrades a frame and, on cards under 9 GB, frame generation.
@@ -359,26 +401,74 @@ pub const RECO_VERSION: &str = "3";
 /// by the card since 1.6.4 (`clancy_gpu` `pager`): a value pinned in the launcher stays the
 /// same on every card. On cards of 12 GB and more the budget is not what holds textures
 /// back: the title upgrades at most 5 a frame, and more fill a new scene sooner.
-/// The Graphics page's weak-PC preset for `hw`: the launcher's choices that cost the least
-/// (performance upscaling, 30 FPS, coarser textures, no frame generation, the Series S profile,
-/// no ultra), then [`LOW_END_DISTANCES`] in the game's own options. The recommendation puts the
-/// launcher's back.
-pub fn low_end(hw: &Hardware) -> Vec<(&'static str, String)> {
-    let g = hw.gpu.to_ascii_uppercase();
-    let upscaler = if g.contains("NVIDIA") && g.contains("RTX") { "dlss performance" } else { "fsr performance" };
-    let texture = if hw.vram_gb > 0.0 && hw.vram_gb < 7.0 { "2 levels down" } else { "1 level down" };
-    vec![
-        ("upscaler", upscaler.to_owned()),
-        ("frame_rate", "30".to_owned()),
-        ("texture_detail", texture.to_owned()),
-        ("frame_generation", "off".to_owned()),
-        ("console", "series-s".to_owned()),
-        ("quality_ultra", "off".to_owned()),
-    ]
+/// The Graphics page's profiles: a set of choices for the whole picture at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Profile {
+    /// What costs least: for a PC that struggles.
+    Light,
+    /// The console's own look at 60 FPS, as the card's memory allows.
+    Balanced,
+    /// A sharper picture and farther detail, for a strong PC.
+    High,
 }
 
-/// The game's distance options the weak-PC preset lowers (`settings.ini`, live while it runs).
-pub const LOW_END_DISTANCES: [(&str, &str); 3] = [("object_detail_distance", "0.75"), ("grass_lod", "0.5"), ("texture_distance_all", "0.75")];
+/// The launcher's choices of `profile` for `hw`, then the game's own options (its
+/// `settings.ini`, live while it runs). The recommendation for this PC is the fourth way.
+/// Settings as keys and values.
+pub type Choices = Vec<(&'static str, String)>;
+
+pub fn profile(hw: &Hardware, profile: Profile) -> (Choices, Choices) {
+    let g = hw.gpu.to_ascii_uppercase();
+    let by = if g.contains("NVIDIA") && g.contains("RTX") { "dlss" } else { "fsr" };
+    let v = hw.vram_gb;
+    let known = v > 0.0;
+    let (upscaler, rate, texture, console, ultra_off) = match profile {
+        Profile::Light => ("performance", "30", if known && v < 7.0 { "2 levels down" } else { "1 level down" }, "series-s", true),
+        Profile::Balanced => (
+            "quality",
+            "60",
+            if known && v < 7.0 {
+                "2 levels down"
+            } else if known && v < 9.0 {
+                "1 level down"
+            } else {
+                "full"
+            },
+            if known && v < 9.0 { "series-s" } else { "series-x" },
+            true,
+        ),
+        Profile::High => (
+            if hw.screen_h > 0 && hw.screen_h <= 1080 { "native" } else { "quality" },
+            "60",
+            if known && v < 9.0 { "1 level down" } else { "full" },
+            "series-x",
+            false,
+        ),
+    };
+    let mut ours = vec![
+        ("upscaler", format!("{by} {upscaler}")),
+        ("frame_rate", rate.to_owned()),
+        ("texture_detail", texture.to_owned()),
+        ("frame_generation", "off".to_owned()),
+        ("console", console.to_owned()),
+    ];
+    if ultra_off {
+        ours.push(("quality_ultra", "off".to_owned()));
+    }
+    let (render, grass, textures, people) = match profile {
+        Profile::Light => ("0.75", "0.5", "0.75", "50%"),
+        Profile::Balanced => ("1", "1", "1", "100%"),
+        Profile::High => ("1.5", "1", "1", "100%"),
+    };
+    let game = vec![
+        ("object_detail_distance", render.to_owned()),
+        ("grass_lod", grass.to_owned()),
+        ("texture_distance_all", textures.to_owned()),
+        ("crowd_density", people.to_owned()),
+        ("traffic_density", people.to_owned()),
+    ];
+    (ours, game)
+}
 
 pub fn recommendation(hw: &Hardware) -> Vec<(&'static str, String)> {
     let screen = format!("{}x{}", hw.screen_w, hw.screen_h);
@@ -589,22 +679,42 @@ mod tests {
     }
 
     #[test]
-    fn the_weak_pc_preset_follows_the_card() {
-        let get = |list: &[(&str, String)], k: &str| list.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()).unwrap();
-        let amd = low_end(&hw("AMD Radeon RX 6600", 8.0, 1920, 1080, 60));
-        assert_eq!(get(&amd, "upscaler"), "fsr performance");
-        assert_eq!(get(&amd, "texture_detail"), "1 level down");
-        assert_eq!(get(&amd, "console"), "series-s");
-        assert_eq!(get(&amd, "frame_generation"), "off");
-        let rtx = low_end(&hw("NVIDIA GeForce RTX 3050", 6.0, 1920, 1080, 144));
-        assert_eq!(get(&rtx, "upscaler"), "dlss performance");
-        assert_eq!(get(&rtx, "texture_detail"), "2 levels down");
-        // The distances are values the game's own lists have.
-        assert_eq!(LOW_END_DISTANCES.map(|(_, v)| v), ["0.75", "0.5", "0.75"]);
+    fn crowd_and_traffic_follow_the_processor() {
+        let with = |cpu: &str, threads: u32| Hardware { cpu: cpu.into(), threads, ..hw("AMD Radeon RX 6600", 8.0, 1920, 1080, 60) };
+        assert_eq!(population_for(&with("Intel(R) Core(TM) i5-4590 CPU @ 3.30GHz", 4)), Some("50%"));
+        assert_eq!(population_for(&with("Intel(R) Core(TM) i3-10100F CPU @ 3.60GHz", 8)), Some("75%"));
+        assert_eq!(population_for(&with("AMD Ryzen 5 5600 6-Core Processor", 12)), Some("100%"));
+        assert_eq!(population_for(&with("Intel(R) Xeon(R) CPU E5-2670 v3 @ 2.30GHz", 24)), Some("75%"));
+        assert_eq!(population_for(&with("", 0)), None);
+        assert_eq!(cpu_short("13th Gen Intel(R) Core(TM) i5-13600KF"), "13th Gen Intel Core i5-13600KF");
+        assert_eq!(cpu_short("AMD Ryzen 5 5600 6-Core Processor             "), "AMD Ryzen 5 5600");
+        assert_eq!(cpu_short("Intel(R) Xeon(R) CPU E5-2670 v3 @ 2.30GHz"), "Intel Xeon E5-2670 v3");
+        assert_eq!(recommendation_game(&with("AMD Ryzen 5 5600 6-Core Processor", 12)).len(), 2);
+    }
+
+    #[test]
+    fn profiles_follow_the_card() {
+        let get = |list: &[(&str, String)], k: &str| list.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        let amd = hw("AMD Radeon RX 6600", 8.0, 1920, 1080, 60);
+        let (ours, game) = profile(&amd, Profile::Light);
+        assert_eq!(get(&ours, "upscaler").unwrap(), "fsr performance");
+        assert_eq!(get(&ours, "console").unwrap(), "series-s");
+        assert_eq!(get(&game, "crowd_density").unwrap(), "50%");
+        let (ours, _) = profile(&amd, Profile::Balanced);
+        assert_eq!(get(&ours, "texture_detail").unwrap(), "1 level down");
+        let rtx = hw("NVIDIA GeForce RTX 4070", 12.0, 2560, 1440, 165);
+        let (ours, game) = profile(&rtx, Profile::High);
+        assert_eq!(get(&ours, "upscaler").unwrap(), "dlss quality");
+        assert_eq!(get(&ours, "texture_detail").unwrap(), "full");
+        assert_eq!(get(&ours, "quality_ultra"), None);
+        assert_eq!(get(&game, "object_detail_distance").unwrap(), "1.5");
+        let (ours, _) = profile(&hw("NVIDIA GeForce RTX 3050", 6.0, 1920, 1080, 60), Profile::Light);
+        assert_eq!(get(&ours, "upscaler").unwrap(), "dlss performance");
+        assert_eq!(get(&ours, "texture_detail").unwrap(), "2 levels down");
     }
 
     fn hw(gpu: &str, vram: f64, w: u32, h: u32, hz: u32) -> Hardware {
-        Hardware { gpu: gpu.into(), vram_gb: vram, screen_w: w, screen_h: h, hz, ram_gb: 32.0, driver: None, rebar: None, bar: None, bar_none: false }
+        Hardware { gpu: gpu.into(), cpu: String::new(), threads: 0, vram_gb: vram, screen_w: w, screen_h: h, hz, ram_gb: 32.0, driver: None, rebar: None, bar: None, bar_none: false }
     }
 
     #[test]

@@ -22,6 +22,7 @@ impl App {
             }
         };
         self.optiscaler_cards(ui, &layer, &view.opti);
+        self.native_keys_card(ui);
         head(ui, self.t("grp_mods"), false);
         self.toggle_card(ui, "mods", "mods_load", "mods_load_note", true);
         let keys = ["b_open", "b_refresh"];
@@ -162,4 +163,26 @@ impl App {
         }
     }
 
+
+    /// The native keyboard and mouse controls, an optional mod for keyboard and mouse players
+    /// (with them the game does not switch to a controller): set up or taken out by the switch.
+    fn native_keys_card(&mut self, ui: &mut egui::Ui) {
+        head(ui, self.t("grp_native_keys"), false);
+        let was = self.s.on("native_keys");
+        self.toggle_card(ui, "native_keys", "native_keys", "native_keys_note", self.task.is_none() && self.ok());
+        if was != self.s.on("native_keys") && self.task.is_none() {
+            self.keys_tried = true;
+            self.start_task(Work::NativeKeys(self.s.on("native_keys"), false));
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(2.0);
+            ui.hyperlink_to(RichText::new(format!("truekeys {} (GPL-3.0)", nativekeys::VERSION)).font(small()).color(c::SUB), nativekeys::PAGE);
+        });
+        if let Some(task) = &self.task
+            && let Work::NativeKeys(..) = task.work
+        {
+            let p = task.progress.lock().map(|p| p.clone()).unwrap_or_default();
+            banner(ui, &format!("… {p}"), false);
+        }
+    }
 }

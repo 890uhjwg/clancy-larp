@@ -92,7 +92,7 @@ impl App {
     }
 
     pub(super) fn page_graphics(&mut self, ui: &mut egui::Ui) {
-        self.low_end_card(ui);
+        self.profile_card(ui);
         self.page_display(ui);
         ui.add_space(12.0);
         self.page_quality(ui);
@@ -116,6 +116,7 @@ impl App {
         self.language_row(ui);
         ui.add_space(12.0);
         self.page_tools(ui);
+        self.donors_section(ui);
         ui.add_space(12.0);
         let mut open = self.advanced_open;
         card(ui, self.t("adv_show"), self.t("adv_show_note"), true, |ui| {
@@ -124,6 +125,64 @@ impl App {
         self.advanced_open = open;
         if open {
             self.page_advanced(ui);
+        }
+    }
+}
+
+impl App {
+    /// Support's top supporters: rank, name, message, amount and a bar against the first, then
+    /// the way to support the project.
+    fn donors_section(&mut self, ui: &mut egui::Ui) {
+        head(ui, self.t("donors_top"), false);
+        let top = self.donors.0.first().map_or(1, |d| d.cents.max(1));
+        let resp = ui.vertical(|ui| {
+            if self.donors.0.is_empty() {
+                ui.label(RichText::new(self.t("donors_none")).font(desc()).color(c::SUB));
+            }
+            for (n, d) in self.donors.0.iter().enumerate() {
+                let r = egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 9)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let (m, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+                        ui.painter().circle_filled(m.center(), 13.0, medal_colour(n));
+                        let ink = if n < 3 { Color32::from_rgb(0x1A, 0x18, 0x1B) } else { c::TEXT };
+                        paint_text(ui, m.center(), Align2::CENTER_CENTER, &(n + 1).to_string(), cond(11.0), ink);
+                        ui.add_space(8.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(RichText::new(&d.name).font(title_font()).color(c::TEXT));
+                            if !d.message.is_empty() {
+                                ui.label(RichText::new(format!("\u{201c}{}\u{201d}", d.message)).font(desc()).color(c::SUB));
+                            }
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(130.0);
+                                ui.with_layout(Layout::top_down(Align::Max), |ui| {
+                                    ui.label(RichText::new(donors::reais(d.cents)).font(strong()).color(if n < 3 { medal_colour(n) } else { c::TEXT }));
+                                    let (bar, _) = ui.allocate_exact_size(vec2(120.0, 4.0), Sense::hover());
+                                    ui.painter().rect_filled(bar, CornerRadius::same(2), c::FIELD);
+                                    let w = 120.0 * (d.cents as f32 / top as f32).clamp(0.04, 1.0);
+                                    ui.painter().rect_filled(Rect::from_min_size(pos2(bar.right() - w, bar.top()), vec2(w, 4.0)), CornerRadius::same(2), c::ACCENT);
+                                });
+                            });
+                        });
+                    });
+                });
+                let rect = r.response.rect;
+                ui.painter().hline(rect.x_range(), rect.bottom() + 0.5, Stroke::new(1.0, c::LINE));
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if button(ui, self.t("b_donate"), true, 0.0, 34.0).clicked() {
+                    paths::open(paths::DONATE_URL);
+                }
+                ui.add_space(8.0);
+                ui.label(RichText::new(self.t("donors_note")).font(desc()).color(c::SUB));
+            });
+        });
+        if std::mem::take(&mut self.scroll_to_donors) {
+            resp.response.scroll_to_me(Some(Align::Min));
         }
     }
 }

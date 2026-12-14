@@ -100,21 +100,6 @@ pub fn reais(cents: u64) -> String {
     }
 }
 
-/// The running line of the side bar: every supporter with amount and message.
-pub fn ticker(donors: &[Donor]) -> String {
-    donors
-        .iter()
-        .map(|d| {
-            if d.message.is_empty() {
-                format!("{}  {}", d.name, reais(d.cents))
-            } else {
-                format!("{}  {}  \u{201c}{}\u{201d}", d.name, reais(d.cents), d.message)
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("     \u{2022}     ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,9 +144,5 @@ mod tests {
         assert_eq!(reais(500), "R$ 5");
         assert_eq!(reais(1250), "R$ 12,50");
         assert_eq!(reais(123_456_705), "R$ 1.234.567,05");
-        assert_eq!(
-            ticker(&parse("5000\tAna\toi\n1000\tBia\t\n")),
-            "Ana  R$ 50  \u{201c}oi\u{201d}     \u{2022}     Bia  R$ 10"
-        );
     }
 }

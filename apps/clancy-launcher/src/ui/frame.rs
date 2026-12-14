@@ -88,7 +88,10 @@ impl App {
         let below = top + (ROW + 4.0) * PAGES.len() as f32 + 12.0;
         // At the bottom: Support Clancy (an outlined button), the supporters running above it.
         let card = Rect::from_min_size(pos2(rect.left() + 14.0, rect.bottom() - 18.0 - 40.0), vec2(rect.width() - 26.0, 40.0));
-        let strip = Rect::from_min_size(pos2(card.left() + 2.0, card.top() - 10.0 - 18.0), vec2(card.width() - 4.0, 18.0));
+        // Above it the top supporters, three rows in sight running upward through all of them
+        // (still under the pointer): a medal, the name, the amount.
+        let shown = self.donors.0.len().min(3);
+        let podium = Rect::from_min_max(pos2(card.left(), card.top() - 12.0 - 26.0 - 24.0 * shown as f32), pos2(card.right(), card.top() - 12.0));
         if card.top() >= below {
             let resp = ui.interact(card, ui.scope_id().with("donate"), Sense::click());
             let p = ui.painter();
@@ -105,25 +108,41 @@ impl App {
                 paths::open(paths::DONATE_URL);
             }
         }
-        // The supporters' names, amounts and messages running right to left (the list the project
-        // publishes; nothing when it could not be read). It opens the donation page too.
-        if !self.donors.0.is_empty() && strip.top() >= below {
-            let resp = ui.interact(strip, ui.scope_id().with("donors"), Sense::click());
-            let text = format!("{}          ", self.donors.0);
-            let galley = ui.fonts_mut(|f| f.layout_no_wrap(text, small(), if resp.hovered() { c::TEXT } else { c::NAV_TEXT }));
-            let width = galley.size().x.max(1.0);
-            // About 30 points a second; still while the pointer rests on it, so it can be read.
-            let t = ui.ctx().input(|i| i.time) as f32;
-            let shift = if resp.hovered() { 0.0 } else { (t * 30.0) % width };
-            let p = ui.painter().with_clip_rect(strip);
-            let y = strip.center().y - galley.size().y / 2.0;
-            p.galley(pos2(strip.left() - shift, y), galley.clone(), c::NAV_TEXT);
-            p.galley(pos2(strip.left() - shift + width, y), galley, c::NAV_TEXT);
-            if resp.on_hover_text(self.t("donors_tip")).clicked() {
-                paths::open(paths::DONATE_URL);
+        if shown > 0 && podium.top() >= below {
+            let resp = ui.interact(podium, ui.scope_id().with("donors"), Sense::click());
+            let p = ui.painter();
+            p.rect_filled(podium, CornerRadius::same(10), if resp.hovered() { c::NAV_HOVER } else { c::NAV_SEL });
+            paint_text(ui, pos2(podium.left() + 12.0, podium.top() + 15.0), Align2::LEFT_CENTER, &self.t("donors_top").to_uppercase(), FontId::new(pt(8.5), eframe::egui::FontFamily::Name("cond".into())), c::SUB);
+            const ROW_H: f32 = 24.0;
+            let all = self.donors.0.len();
+            let rows = Rect::from_min_max(pos2(podium.left(), podium.top() + 26.0), pos2(podium.right(), podium.bottom() - 2.0));
+            // More than fit: about 10 points a second, the list followed by itself.
+            let shift = if all > shown && !resp.hovered() { (ui.ctx().input(|i| i.time) as f32 * 10.0) % (ROW_H * all as f32) } else { 0.0 };
+            let first = (shift / ROW_H) as usize;
+            for k in 0..=shown {
+                let n = (first + k) % all;
+                if k == shown && all <= shown {
+                    break;
+                }
+                let d = &self.donors.0[n];
+                let y = rows.top() + ROW_H * (first + k) as f32 - shift + ROW_H / 2.0;
+                let clip = ui.painter().with_clip_rect(rows);
+                let medal = pos2(podium.left() + 21.0, y);
+                clip.circle_filled(medal, 8.0, medal_colour(n));
+                let number = FontId::new(pt(7.5), eframe::egui::FontFamily::Name("cond".into()));
+                clip.text(medal, Align2::CENTER_CENTER, (n + 1).to_string(), number, if n < 3 { Color32::from_rgb(0x1A, 0x18, 0x1B) } else { c::TEXT });
+                let amount = clip.text(pos2(podium.right() - 12.0, y), Align2::RIGHT_CENTER, donors::reais(d.cents), small(), c::SUB);
+                let room = (amount.left() - 8.0) - (medal.x + 14.0);
+                let name = ui.fonts_mut(|f| f.layout(d.name.clone(), strong(), c::TEXT, f32::INFINITY));
+                let names = clip.with_clip_rect(Rect::from_min_max(pos2(medal.x + 14.0, rows.top()), pos2(medal.x + 14.0 + room, rows.bottom())).intersect(rows));
+                names.galley(pos2(medal.x + 14.0, y - name.size().y / 2.0), name, c::TEXT);
             }
-            if ui.ctx().input(|i| i.focused) {
+            if all > shown && ui.ctx().input(|i| i.focused) {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+            }
+            if resp.on_hover_text(self.t("donors_tip")).clicked() {
+                self.page = PAGES.iter().position(|p| p.0 == "support").unwrap_or(self.page);
+                self.scroll_to_donors = true;
             }
         }
     }

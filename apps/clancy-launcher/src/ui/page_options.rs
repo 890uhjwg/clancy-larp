@@ -118,7 +118,7 @@ impl App {
         let mut first = true;
         let mut shown: Vec<&options::Opt> = Vec::new();
         for section in &tab.sections {
-            let opts: Vec<&options::Opt> = section.opts.iter().filter(|o| !managed.contains(&o.key.as_str()) && !options::DISTANCES.contains(&o.key.as_str())).collect();
+            let opts: Vec<&options::Opt> = section.opts.iter().filter(|o| !managed.contains(&o.key.as_str()) && !options::DISTANCES.contains(&o.key.as_str()) && !options::POPULATION.contains(&o.key.as_str())).collect();
             if opts.is_empty() {
                 continue;
             }
@@ -153,7 +153,8 @@ impl App {
         let Ok((cat, files)) = self.options_ready(ui) else { return };
         let all: Vec<&options::Opt> = cat.tabs.iter().flat_map(|t| &t.sections).flat_map(|s| &s.opts).collect();
         let found: Vec<&options::Opt> = options::DISTANCES.iter().filter_map(|k| all.iter().find(|o| o.key == *k).copied()).collect();
-        if found.is_empty() {
+        let people: Vec<&options::Opt> = options::POPULATION.iter().filter_map(|k| all.iter().find(|o| o.key == *k).copied()).collect();
+        if found.is_empty() && people.is_empty() {
             return;
         }
         head(ui, self.t("grp_distance"), false);
@@ -165,6 +166,17 @@ impl App {
                 _ => (None, None),
             };
             self.option_row(ui, &files, opt, title.as_deref(), note.as_deref());
+        }
+        // The crowd and traffic (the layer's own options, live while the game runs).
+        if !people.is_empty() {
+            head(ui, self.t("grp_population"), false);
+            for opt in people {
+                let (title, note) = match opt.key.as_str() {
+                    "crowd_density" => (self.t("dens_crowd").to_owned(), self.t("dens_crowd_note").to_owned()),
+                    _ => (self.t("dens_traffic").to_owned(), self.t("dens_traffic_note").to_owned()),
+                };
+                self.option_row(ui, &files, opt, Some(&title), Some(&note));
+            }
         }
         if let Some(e) = &self.opts.error {
             banner(ui, e, true);

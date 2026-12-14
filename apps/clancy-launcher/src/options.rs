@@ -147,6 +147,9 @@ pub fn load(layer: &Layer, code: &str) -> Option<Catalog> {
 /// options): how far objects keep their detail, the grass, the textures.
 pub const DISTANCES: [&str; 3] = ["object_detail_distance", "grass_lod", "texture_distance_all"];
 
+/// The layer's crowd and traffic options, shown on the Graphics page beside the distances.
+pub const POPULATION: [&str; 2] = ["crowd_density", "traffic_density"];
+
 pub fn managed(s: &Settings) -> Vec<&'static str> {
     let mut keys = vec![
         // settings.ini, at each Play.

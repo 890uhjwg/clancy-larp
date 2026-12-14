@@ -51,7 +51,7 @@ const STALE: &str = "another build's, replaced at the next save";
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, scripted input (a path that a test harness gives each
 /// run), logging and this switch itself.
-const RUNTIME_ONLY: [&str; 25] = [
+const RUNTIME_ONLY: [&str; 27] = [
     "CLANCY_PRELOAD",
     "CLANCY_KEEP_GRAPHICS_PIPELINES",
     "CLANCY_KEEP_DRAWN_PIPELINES",
@@ -80,6 +80,10 @@ const RUNTIME_ONLY: [&str; 25] = [
     // older DLSS picked on the Graphics page): NGX's own work, not the title's
     // pipelines.
     "CLANCY_DLSS_PRESET",
+    // The crowd and traffic parts (`clancy_hle::population`): the title's
+    // density getters, no pipeline.
+    "CLANCY_CROWD_DENSITY",
+    "CLANCY_TRAFFIC_DENSITY",
     // The input mapping and button prompts, and the mouse and driving knobs
     // with them: the play launchers set different values of the first four
     // (mnk/pad, keys/xbox/playstation) and of the last two between them, and

@@ -3,16 +3,25 @@
 use super::*;
 
 impl App {
-    /// The weak-PC preset at the top of Graphics: one click, its changes listed before they are
-    /// applied.
-    pub(super) fn low_end_card(&mut self, ui: &mut egui::Ui) {
+    /// The profiles at the top of Graphics: the whole picture at once, light, balanced or high,
+    /// or the recommendation for this PC; each lists its changes before they are applied.
+    pub(super) fn profile_card(&mut self, ui: &mut egui::Ui) {
         let has_hw = self.hw.is_some();
-        let mut low = false;
-        card(ui, self.t("low_end"), self.t("low_end_note"), has_hw, |ui| {
-            low = button(ui, self.t("b_low_end"), false, 120.0, 32.0).clicked();
+        let mut picked = None;
+        let names = [self.t("prof_light"), self.t("prof_balanced"), self.t("prof_high"), self.t("prof_reco")];
+        card(ui, self.t("prof_title"), self.t("prof_note"), has_hw, |ui| {
+            for (n, name) in names.iter().enumerate().rev() {
+                if button(ui, name, n == 3, 0.0, 32.0).clicked() {
+                    picked = Some(n);
+                }
+            }
         });
-        if low {
-            self.low_end();
+        match picked {
+            Some(0) => self.profile(system::Profile::Light),
+            Some(1) => self.profile(system::Profile::Balanced),
+            Some(2) => self.profile(system::Profile::High),
+            Some(_) => self.recommend(false, false),
+            None => {}
         }
     }
 

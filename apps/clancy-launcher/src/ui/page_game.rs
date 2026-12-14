@@ -78,10 +78,17 @@ impl App {
         self.s.set("game_dir", dir.trim_end_matches('\\'));
         // The suggestion for this PC.
         let note = match &self.hw {
-            Some(hw) => fmt(
-                self.t("reco_note"),
-                &[&hw.gpu, &format!("{:.0}", hw.vram_gb), &hw.screen_w.to_string(), &hw.screen_h.to_string(), &hw.hz.to_string(), &format!("{:.0}", hw.ram_gb)],
-            ),
+            Some(hw) => {
+                let pc = fmt(
+                    self.t("reco_note"),
+                    &[&hw.gpu, &format!("{:.0}", hw.vram_gb), &hw.screen_w.to_string(), &hw.screen_h.to_string(), &hw.hz.to_string(), &format!("{:.0}", hw.ram_gb)],
+                );
+                // The processor and the crowd and traffic suggested for it, always in sight.
+                match system::population_for(hw) {
+                    Some(part) => format!("{pc}\n{}", fmt(self.t("reco_cpu"), &[&system::cpu_short(&hw.cpu), &hw.threads.to_string(), part])),
+                    None => pc,
+                }
+            }
             None => self.t("reco_wait").to_owned(),
         };
         let mut reco = false;

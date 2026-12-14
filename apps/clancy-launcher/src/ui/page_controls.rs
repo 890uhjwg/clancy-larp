@@ -5,24 +5,10 @@ use super::*;
 impl App {
     pub(super) fn page_controls(&mut self, ui: &mut egui::Ui) {
         head(ui, self.t("grp_input"), true);
-        let was = self.s.on("native_keys");
-        self.toggle_card(ui, "native_keys", "native_keys", "native_keys_note", self.task.is_none() && self.ok());
-        if was != self.s.on("native_keys") && self.task.is_none() {
-            self.keys_tried = true;
-            self.start_task(Work::NativeKeys(self.s.on("native_keys"), false));
-        }
-        ui.horizontal(|ui| {
-            ui.add_space(2.0);
-            ui.hyperlink_to(RichText::new(format!("truekeys {} (GPL-3.0)", nativekeys::VERSION)).font(small()).color(c::SUB), nativekeys::PAGE);
-        });
-        if let Some(task) = &self.task
-            && let Work::NativeKeys(..) = task.work
-        {
-            let p = task.progress.lock().map(|p| p.clone()).unwrap_or_default();
-            banner(ui, &format!("… {p}"), false);
-        }
         let native = play::native_keys_active(&self.s);
         self.picker_card(ui, "input", "input", if native { "input_native" } else { "input_note" }, !native);
+        self.toggle_card(ui, "first_person", "first_person", "first_person_note", true);
+        // The native controls' keys, while that mod (Game and mods > Mods) is on.
         if native {
             head(ui, self.t("grp_keys"), false);
             ui.add(egui::Label::new(RichText::new(self.t("keys_note")).font(desc()).color(c::SUB)).wrap());
@@ -31,7 +17,6 @@ impl App {
         } else {
             self.key_wait = None;
         }
-        self.toggle_card(ui, "first_person", "first_person", "first_person_note", true);
         head(ui, self.t("grp_mouse"), false);
         self.picker_card(ui, "mouse_sens", "sens", "", true);
         self.toggle_card(ui, "invert_y", "invert", "invert_note", true);

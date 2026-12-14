@@ -83,10 +83,10 @@ enum Then {
     ImportSaves(PathBuf),
     /// The last crash, reported (its crash and its time as shown).
     Report(services::Crash, String),
-    /// The suggestion's changes, applied.
-    Reco(Vec<(&'static str, String)>),
-    /// The weak-PC preset: the launcher's changes, and the game's distance options.
-    LowEnd(Vec<(&'static str, String)>),
+    /// The suggestion's changes, applied: the launcher's, then the game's own options.
+    Reco(Vec<(&'static str, String)>, Vec<(&'static str, String)>),
+    /// A Graphics profile: the launcher's changes, and the game's own options.
+    Profile(Vec<(&'static str, String)>, Vec<(&'static str, String)>),
     /// PLAY again from its check number `n` (see [`App::play`]).
     Play(u8),
     /// This folder's game left running (`pids`), ended; then PLAY goes on.
@@ -162,7 +162,9 @@ pub struct App {
     last_crash: Option<Option<services::Crash>>,
     /// The supporters' running line of the side bar (empty: none to show), and the list being
     /// fetched (on a thread of its own, once, beside the update check).
-    donors: (String, Option<Receiver<Vec<donors::Donor>>>),
+    donors: (Vec<donors::Donor>, Option<Receiver<Vec<donors::Donor>>>),
+    /// The side bar's top supporters were clicked: Support scrolls to its supporters' list.
+    scroll_to_donors: bool,
     /// The game started to prepare its shaders (Tools), while it runs, and when it started.
     preparing: Option<(std::process::Child, std::time::Instant)>,
     /// The native keyboard and mouse controls were set up once by themselves this session (or
@@ -245,7 +247,8 @@ impl App {
             running: (None, Vec::new()),
             tdr: (None, None),
             last_crash: None,
-            donors: (String::new(), None),
+            donors: (Vec::new(), None),
+            scroll_to_donors: false,
             preparing: None,
             keys_tried: false,
             cache_sizes: None,
@@ -385,12 +388,13 @@ impl App {
             Then::Saves(Some(folder)) => self.import_saves(&folder),
             Then::ImportSaves(from) => self.replace_saves(&from),
             Then::Report(crash, when) => self.report(&crash, &when),
-            Then::Reco(changes) => {
+            Then::Reco(changes, game) => {
                 for (k, v) in changes {
                     self.s.set(k, v);
                 }
+                self.write_game_options(&game);
             }
-            Then::LowEnd(changes) => {
+            Then::Profile(changes, game) => {
                 // Ultra turned off puts the game's options back, as its switch does.
                 let was_ultra = self.s.on("quality_ultra");
                 for (k, v) in changes {
@@ -403,14 +407,7 @@ impl App {
                 {
                     self.say(format!("{}: {e}", self.t("opt_not_written")), Kind::Warning);
                 }
-                let written = self.root.layer.as_ref().and_then(|l| options::Files::of(l, self.s.get("game_dir"))).map(|files| {
-                    let values: Vec<(&str, String)> = system::LOW_END_DISTANCES.iter().map(|(k, v)| (*k, (*v).to_owned())).collect();
-                    options::set_values(&files.settings, &values)
-                });
-                if let Some(Err(e)) = written {
-                    self.say(format!("{}: {e}", self.t("opt_not_written")), Kind::Warning);
-                }
-                self.opts.read = None;
+                self.write_game_options(&game);
             }
             Then::Play(n) => self.play(ctx, n),
             Then::EndGame(pids) => {
@@ -710,11 +707,21 @@ impl App {
                 changes.push((key, want));
             }
         }
+        // The game's own options: the crowd and traffic by the processor.
+        let mut game = Vec::new();
+        for (key, want) in system::recommendation_game(&hw) {
+            let now = self.game_option(key, "100%");
+            if now != want {
+                let name = if key == "crowd_density" { self.t("dens_crowd") } else { self.t("dens_traffic") };
+                lines.push(format!("{name}: {now}  ->  {want}"));
+                game.push((key, want));
+            }
+        }
         if hw.ram_gb > 0.0 && hw.ram_gb < 15.5 {
             lines.push(self.t("reco_ram").to_owned());
         }
-        let pc = format!("{}, {:.0} GB", hw.gpu, hw.vram_gb);
-        if changes.is_empty() {
+        let pc = if hw.cpu.is_empty() { format!("{}, {:.0} GB", hw.gpu, hw.vram_gb) } else { format!("{}, {:.0} GB, {}", hw.gpu, hw.vram_gb, hw.cpu) };
+        if changes.is_empty() && game.is_empty() {
             if !first && !again {
                 self.say(fmt(self.t("m_reco_same"), &[&pc]), Kind::Info);
             }
@@ -727,15 +734,38 @@ impl App {
         } else {
             "m_reco"
         };
-        self.ask(fmt(self.t(key), &[&pc, &lines.join("\n")]), Kind::Question, Then::Reco(changes));
+        self.ask(fmt(self.t(key), &[&pc, &lines.join("\n")]), Kind::Question, Then::Reco(changes, game));
     }
 
-    /// The weak-PC preset: what it changes, asked before it is applied.
-    fn low_end(&mut self) {
+    /// The game's own options `values` written into its `settings.ini` (live while it runs).
+    fn write_game_options(&mut self, values: &[(&'static str, String)]) {
+        if values.is_empty() {
+            return;
+        }
+        let written = self.root.layer.as_ref().and_then(|l| options::Files::of(l, self.s.get("game_dir"))).map(|files| options::set_values(&files.settings, values));
+        if let Some(Err(e)) = written {
+            self.say(format!("{}: {e}", self.t("opt_not_written")), Kind::Warning);
+        }
+        self.opts.read = None;
+    }
+
+    /// A game option's value in its `settings.ini` now (`default` where it has none).
+    fn game_option(&self, key: &str, default: &str) -> String {
+        self.root
+            .layer
+            .as_ref()
+            .and_then(|l| options::Files::of(l, self.s.get("game_dir")))
+            .and_then(|f| options::value_in(&options::read_text(&f.settings), key))
+            .unwrap_or_else(|| default.to_owned())
+    }
+
+    /// A Graphics profile: what it changes, asked before it is applied.
+    fn profile(&mut self, which: system::Profile) {
         let Some(hw) = self.hw.clone() else { return };
+        let (ours, game) = system::profile(&hw, which);
         let mut lines = Vec::new();
         let mut changes = Vec::new();
-        for (key, want) in system::low_end(&hw) {
+        for (key, want) in ours {
             let now = self.s.get(key).to_owned();
             if now != want {
                 let name = match key {
@@ -751,15 +781,33 @@ impl App {
                 changes.push((key, want));
             }
         }
-        for (key, want) in system::LOW_END_DISTANCES {
-            let name = match key {
-                "object_detail_distance" => self.t("dist_render"),
-                "grass_lod" => self.t("dist_grass"),
-                _ => self.t("dist_textures"),
-            };
-            lines.push(format!("{name}: {}", want.replace('.', if self.comma() { "," } else { "." })));
+        let mut options = Vec::new();
+        for (key, want) in game {
+            let default = if key.ends_with("_density") { "100%" } else { "1" };
+            let now = self.game_option(key, default);
+            if now != want {
+                let name = match key {
+                    "object_detail_distance" => self.t("dist_render"),
+                    "grass_lod" => self.t("dist_grass"),
+                    "crowd_density" => self.t("dens_crowd"),
+                    "traffic_density" => self.t("dens_traffic"),
+                    _ => self.t("dist_textures"),
+                };
+                let shown = |v: &str| v.replace('.', if self.comma() { "," } else { "." });
+                lines.push(format!("{name}: {}  ->  {}", shown(&now), shown(&want)));
+                options.push((key, want));
+            }
         }
-        self.ask(fmt(self.t("m_low_end"), &[&lines.join("\n")]), Kind::Question, Then::LowEnd(changes));
+        let name = self.t(match which {
+            system::Profile::Light => "prof_light",
+            system::Profile::Balanced => "prof_balanced",
+            system::Profile::High => "prof_high",
+        });
+        if lines.is_empty() {
+            self.say(fmt(self.t("m_profile_same"), &[name]), Kind::Info);
+            return;
+        }
+        self.ask(fmt(self.t("m_profile"), &[name, &lines.join("\n")]), Kind::Question, Then::Profile(changes, options));
     }
 
     /// The label a picker shows for `value` of `key`.
@@ -1194,8 +1242,9 @@ impl App {
             self.cache_sizes = Some(sizes);
             ctx.request_repaint();
         }
-        // The native keyboard and mouse controls, on by default: set up in the game's folder by
-        // themselves once a session, when it has the game and not them yet.
+        // The native keyboard and mouse controls, an optional mod (Mods) for keyboard and mouse
+        // players: once turned on, set up again by themselves when the game's folder lost them
+        // or an older launcher put them there.
         if !self.keys_tried && self.task.is_none() && self.ok() && self.s.on("native_keys") {
             self.keys_tried = true;
             // Not there, or put there by an older launcher (its installer keeps the player's
@@ -1221,7 +1270,7 @@ impl App {
         if let Some(rx) = &self.donors.1
             && let Ok(list) = rx.try_recv()
         {
-            self.donors = (donors::ticker(&list), None);
+            self.donors = (list, None);
         }
         if let Some(rx) = &self.hw_rx
             && let Ok(hw) = rx.try_recv()
