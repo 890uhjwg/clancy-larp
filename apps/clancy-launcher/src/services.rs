@@ -30,6 +30,22 @@ pub fn last_crash(layer: Option<&Layer>) -> Option<Crash> {
     (crate::paths::unix_now() - best.when <= 3 * 24 * 3600).then_some(best)
 }
 
+/// The text key of what to try for a crash whose line is `what`: the card stopped (device
+/// removed: its memory full, or Windows resetting it for taking too long), the known crash while
+/// loading, memory, or the report.
+pub fn crash_hint(what: &str) -> &'static str {
+    let w = what.to_ascii_lowercase();
+    if ["0x887a0005", "0x887a0006", "0x887a0007", "device removed", "device_hung", "device hung"].iter().any(|k| w.contains(k)) {
+        "hint_device_removed"
+    } else if w.contains("+0x23cf683") {
+        "hint_load_crash"
+    } else if ["0x8007000e", "out of memory", "e_outofmemory"].iter().any(|k| w.contains(k)) {
+        "hint_memory"
+    } else {
+        "hint_generic"
+    }
+}
+
 fn newest_in(text: &str) -> Option<Crash> {
     let lines: Vec<&str> = text.lines().collect();
     for i in (0..lines.len()).rev() {
@@ -222,5 +238,18 @@ mod tests {
         assert!(url.contains("%2A%2AGPU%2A%2A%20AMD%20Radeon%20RX%207800%20XT%20%2816%20GB%29"));
         assert!(url.contains("clancy-logs-1.zip"));
         assert_eq!(escape("a b~é"), "a%20b~%C3%A9");
+    }
+}
+
+#[cfg(test)]
+mod hint_tests {
+    use super::crash_hint;
+
+    #[test]
+    fn crashes_get_the_hint_of_their_kind() {
+        assert_eq!(crash_hint("clancy: host GPU failure: a host command list did not reset (The GPU device instance has been suspended. (0x887A0005)); device removed:"), "hint_device_removed");
+        assert_eq!(crash_hint("clancy: unhandled exception 0xc0000005 at clancy-image-b99f876b74d4a77f.dll+0x23cf683 (write 0x0: nothing mapped there)"), "hint_load_crash");
+        assert_eq!(crash_hint("allocation failed: E_OUTOFMEMORY"), "hint_memory");
+        assert_eq!(crash_hint("clancy: unhandled exception 0xc0000005 at clancy-image.dll+0x4da6315"), "hint_generic");
     }
 }

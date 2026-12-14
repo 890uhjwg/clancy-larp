@@ -158,6 +158,8 @@ pub struct App {
     /// Windows' GPU timeout as last read (`None` inside: not set, 2 s), and the answer of the
     /// Administrator run that changes it, while it runs (on a thread of its own).
     tdr: (Option<Option<u32>>, Option<Receiver<Option<u32>>>),
+    /// The game's last crash (of three days) as Support read it, once.
+    last_crash: Option<Option<services::Crash>>,
     /// The supporters' running line of the side bar (empty: none to show), and the list being
     /// fetched (on a thread of its own, once, beside the update check).
     donors: (String, Option<Receiver<Vec<donors::Donor>>>),
@@ -242,6 +244,7 @@ impl App {
             opts: OptionsView::default(),
             running: (None, Vec::new()),
             tdr: (None, None),
+            last_crash: None,
             donors: (String::new(), None),
             preparing: None,
             keys_tried: false,
@@ -666,7 +669,7 @@ impl App {
             what = what.chars().take(300).collect::<String>() + "...";
         }
         let when = paths::local_time(crash.when);
-        let ask = fmt(self.t("m_crash_found"), &[&when, &what]);
+        let ask = format!("{}\n\n{}", fmt(self.t("m_crash_found"), &[&when, &what]), self.t(services::crash_hint(&crash.what)));
         self.ask(ask, Kind::Warning, Then::Report(crash, when));
     }
 

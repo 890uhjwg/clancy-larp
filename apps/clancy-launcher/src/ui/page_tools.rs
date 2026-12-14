@@ -38,9 +38,27 @@ impl App {
     }
 
     pub(super) fn page_tools(&mut self, ui: &mut egui::Ui) {
-        let keys = ["b_open", "b_zip", "b_clear", "b_clear_old", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset", "b_donate", "b_pix_copy"];
+        let keys = ["b_open", "b_zip", "b_clear", "b_clear_old", "b_report", "b_reset", "b_check", "b_import", "b_tdr_raise", "b_tdr_reset", "b_donate", "b_pix_copy"];
         let bw = keys.iter().map(|k| ui.fonts_mut(|f| f.layout_no_wrap(self.t(k).to_owned(), body(), c::TEXT).size().x) + 36.0).fold(120.0, f32::max);
         let layer = self.root.layer.clone();
+        // The game's last crash, with what to try for its kind and the report.
+        let crash = self.last_crash.get_or_insert_with(|| services::last_crash(layer.as_ref())).clone();
+        if let Some(crash) = crash {
+            head(ui, self.t("grp_crash"), false);
+            let when = paths::local_time(crash.when);
+            let mut what = crash.what.clone();
+            if what.chars().count() > 160 {
+                what = what.chars().take(160).collect::<String>() + "...";
+            }
+            let note = format!("{when}: {what}\n\n{}", self.t(services::crash_hint(&crash.what)));
+            let mut report = false;
+            card(ui, self.t("t_last_crash"), &note, true, |ui| {
+                report = button(ui, self.t("b_report"), false, bw, 32.0).clicked();
+            });
+            if report {
+                self.report(&crash, &when);
+            }
+        }
         head(ui, self.t("grp_files"), false);
         self.toggle_card(ui, "save_backup", "save_backup", "save_backup_note", true);
         self.toggle_card(ui, "memory_check", "mem_check", "mem_check_note", true);
