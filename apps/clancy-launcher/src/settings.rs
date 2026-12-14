@@ -27,6 +27,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("exposure", "0"),
     ("upscaler", "fsr native"),
     ("fsr_version", "newest"),
+    ("dlss_version", "newest"),
     ("sharpening", "default"),
     ("frame_generation", "off"),
     ("fg_backend", "ngx"),

@@ -768,6 +768,11 @@ impl App {
                 v
             }
             "fsr_version" => vec![("newest".into(), t("v_newest")), ("3.1".into(), "FSR 3.1".into())],
+            "dlss_version" => vec![
+                ("newest".into(), format!("{} ({})", t("v_newest"), deps::DLSS_VERSION)),
+                (deps::DLSS_OLDER[0].0.into(), deps::DLSS_OLDER[0].0.into()),
+                (deps::DLSS_OLDER[1].0.into(), format!("{} ({})", deps::DLSS_OLDER[1].0, t("v_dlss_cnn"))),
+            ],
             "sharpening" => {
                 let mut v = vec![("default".to_owned(), t("v_sharp_default")), ("off".to_owned(), t("v_off_f"))];
                 for x in ["0.2", "0.4", "0.6", "0.8"] {

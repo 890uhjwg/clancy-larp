@@ -11,6 +11,12 @@ pub fn has_fsr(layer: Option<&Layer>) -> bool {
     layer.is_some_and(|l| l.bin.join("fsr").join("amd_fidelityfx_loader_dx12.dll").is_file())
 }
 
+/// The folder of the older DLSS `version` (`deps::DLSS_OLDER`), if its upscaler is there.
+pub fn dlss_older_dir(layer: Option<&Layer>, version: &str) -> Option<PathBuf> {
+    let dir = layer?.bin.join(format!("dlss-{version}"));
+    dir.join("nvngx_dlss.dll").is_file().then_some(dir)
+}
+
 pub fn has_dlss(layer: Option<&Layer>) -> bool {
     layer.is_some_and(|l| l.bin.join("dlss").join("nvngx_dlss.dll").is_file())
 }
@@ -680,6 +686,18 @@ pub fn environment(s: &Settings, layer: &Layer, files_written: bool, stamp: &str
     if s.on("sdl_pads") && has_sdl(Some(layer)) {
         set(&mut e, "CLANCY_SDL_PATH", bin.join("sdl").display().to_string());
     }
+    // An older DLSS upscaler, picked on the Graphics page and fetched: NGX's folder is its own
+    // (the newest frame generation is beside it). The convolutional model (3.x) has no preset M:
+    // its own default is asked.
+    let version = s.get("dlss_version");
+    if version != "newest"
+        && let Some(dir) = dlss_older_dir(Some(layer), version)
+    {
+        set(&mut e, "CLANCY_DLSS_PATH", dir.display().to_string());
+        if version.starts_with("3.") {
+            set(&mut e, "CLANCY_DLSS_PRESET", "0".into());
+        }
+    }
     // Native keyboard and mouse controls in the game's folder: they answer the keys, so the
     // layer's own keyboard and mouse to controller mapping is off (the pads stay).
     if native_keys_active(s) {
@@ -974,6 +992,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn an_older_dlss_is_asked_only_once_it_is_here() {
+        let d = scratch("dlss-older");
+        let layer = layer_in(&d, false, true);
+        let mut s = Settings::default();
+        let get = |e: &[(String, String)], k: &str| e.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+        // The newest: `bin\dlss`.
+        let newest = Some(layer.bin.join("dlss").display().to_string());
+        let e = environment(&s, &layer, true, "20260101-000000");
+        assert_eq!(get(&e, "CLANCY_DLSS_PATH"), newest);
+        // An older one picked but not fetched: still the newest.
+        s.set("dlss_version", "3.7.20");
+        assert_eq!(get(&environment(&s, &layer, true, "20260101-000000"), "CLANCY_DLSS_PATH"), newest);
+        // Fetched: its folder, and NGX's default preset for the convolutional model.
+        let dir = layer.bin.join("dlss-3.7.20");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("nvngx_dlss.dll"), b"x").unwrap();
+        let e = environment(&s, &layer, true, "20260101-000000");
+        assert_eq!(get(&e, "CLANCY_DLSS_PATH"), Some(dir.display().to_string()));
+        assert_eq!(get(&e, "CLANCY_DLSS_PRESET").as_deref(), Some("0"));
+        // 310.5.3 has preset M: only the folder.
+        let dir = layer.bin.join("dlss-310.5.3");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("nvngx_dlss.dll"), b"x").unwrap();
+        s.set("dlss_version", "310.5.3");
+        let e = environment(&s, &layer, true, "20260101-000000");
+        assert_eq!(get(&e, "CLANCY_DLSS_PATH"), Some(dir.display().to_string()));
+        assert_eq!(get(&e, "CLANCY_DLSS_PRESET"), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

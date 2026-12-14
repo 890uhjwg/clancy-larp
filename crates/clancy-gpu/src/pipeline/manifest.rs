@@ -51,7 +51,7 @@ const STALE: &str = "another build's, replaced at the next save";
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, scripted input (a path that a test harness gives each
 /// run), logging and this switch itself.
-const RUNTIME_ONLY: [&str; 24] = [
+const RUNTIME_ONLY: [&str; 25] = [
     "CLANCY_PRELOAD",
     "CLANCY_KEEP_GRAPHICS_PIPELINES",
     "CLANCY_KEEP_DRAWN_PIPELINES",
@@ -76,6 +76,10 @@ const RUNTIME_ONLY: [&str; 24] = [
     // pipeline's description, and a run with either set threw the manifest away.
     "CLANCY_KEPT_MIPS_MB",
     "CLANCY_SHADER_SAVE",
+    // The DLSS preset NGX is asked for (the launcher asks its default for an
+    // older DLSS picked on the Graphics page): NGX's own work, not the title's
+    // pipelines.
+    "CLANCY_DLSS_PRESET",
     // The input mapping and button prompts, and the mouse and driving knobs
     // with them: the play launchers set different values of the first four
     // (mnk/pad, keys/xbox/playstation) and of the last two between them, and

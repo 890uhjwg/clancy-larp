@@ -38,6 +38,27 @@ impl App {
         let chosen = self.s.get("upscaler").to_owned();
         let upscaled = if chosen.starts_with("dlss ") { dlss || fsr } else { chosen.starts_with("fsr ") && fsr };
         self.picker_card(ui, "fsr_version", "fsr_version", "fsr_version_note", uses_fsr);
+        // The DLSS upscaler's version, where DLSS is here and asked for; an older one is fetched
+        // when picked.
+        if dlss {
+            let was = self.s.get("dlss_version").to_owned();
+            self.picker_card(ui, "dlss_version", "dlss_version", "dlss_version_note", chosen.starts_with("dlss ") && self.task.is_none());
+            let now = self.s.get("dlss_version").to_owned();
+            if now != was
+                && let Some(n) = deps::DLSS_OLDER.iter().position(|(v, _)| *v == now)
+                && play::dlss_older_dir(self.root.layer.as_ref(), &now).is_none()
+                && self.task.is_none()
+            {
+                self.start_task(Work::Deps(vec![deps::Set::DlssOlder(n)]));
+            }
+            if let Some(task) = &self.task
+                && let Work::Deps(sets) = &task.work
+                && sets.iter().any(|s| matches!(s, deps::Set::DlssOlder(_)))
+            {
+                let p = task.progress.lock().map(|p| p.clone()).unwrap_or_default();
+                banner(ui, &format!("… {p}"), false);
+            }
+        }
         self.picker_card(ui, "sharpening", "sharpening", "sharpening_note", upscaled);
         self.picker_card(ui, "frame_generation", "framegen", "framegen_note", upscaled);
         // DLSS frame generation's backend: Streamline only on an NVIDIA card with it fetched and
