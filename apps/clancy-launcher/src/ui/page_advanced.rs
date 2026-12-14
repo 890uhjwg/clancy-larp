@@ -19,6 +19,32 @@ impl App {
         head(ui, self.t("grp_cpu"), false);
         self.toggle_card(ui, "priority", "prio", "prio_note", true);
         self.toggle_card(ui, "mmcss", "mmcss", "mmcss_note", true);
+        head(ui, self.t("grp_store"), false);
+        self.toggle_card(ui, "store_ultimate", "store_ultimate", "store_ultimate_note", true);
+        self.toggle_card(ui, "store_vice_city", "store_vice_city", "store_vice_city_note", true);
+        let mut store_owned = self.s.get("store_owned").to_owned();
+        let mut store_focused = false;
+        egui::Frame::new()
+            .fill(c::CARD)
+            .corner_radius(CornerRadius::ZERO)
+            .inner_margin(egui::Margin::symmetric(16, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(self.t("store_owned_title")).font(title_font()));
+                ui.add(egui::Label::new(RichText::new(self.t("store_owned_note")).font(desc()).color(c::SUB)).wrap());
+                ui.add_space(6.0);
+                let resp = ui.add_sized(
+                    vec2(ui.available_width(), 32.0),
+                    egui::TextEdit::singleline(&mut store_owned)
+                        .hint_text(self.t("store_owned_hint"))
+                        .font(body())
+                        .align(Align2::LEFT_CENTER)
+                        .margin(vec2(10.0, 6.0)),
+                );
+                store_focused = resp.has_focus();
+            });
+        ui.add_space(4.0);
+        self.s.set("store_owned", if store_focused { store_owned.as_str() } else { store_owned.trim() });
         head(ui, self.t("grp_extra"), false);
         let mut extra = self.s.get("extra").to_owned();
         egui::Frame::new().fill(c::CARD).corner_radius(CornerRadius::ZERO).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {

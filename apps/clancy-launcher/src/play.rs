@@ -7,6 +7,10 @@ use crate::paths::{GAME_EXE, Layer};
 use crate::settings::Settings;
 use crate::system::{self, RES_SIZES};
 
+/// Known offline store durable IDs offered as direct toggles in the launcher.
+pub const STORE_ID_ULTIMATE_EDITION: &str = "9PN4LLBR8RCH";
+pub const STORE_ID_VICE_CITY_PACK: &str = "9PLVSSH8849X";
+
 pub fn has_fsr(layer: Option<&Layer>) -> bool {
     layer.is_some_and(|l| l.bin.join("fsr").join("amd_fidelityfx_loader_dx12.dll").is_file())
 }
@@ -727,6 +731,21 @@ pub fn environment(s: &Settings, layer: &Layer, files_written: bool, stamp: &str
     if !s.on("mods") {
         set(&mut e, "CLANCY_NO_MODS", "1".into());
     }
+    let mut store_owned: Vec<String> = Vec::new();
+    if s.on("store_ultimate") {
+        store_owned.push(STORE_ID_ULTIMATE_EDITION.to_owned());
+    }
+    if s.on("store_vice_city") {
+        store_owned.push(STORE_ID_VICE_CITY_PACK.to_owned());
+    }
+    for id in s.get("store_owned").split(',').map(str::trim).filter(|id| !id.is_empty()) {
+        if !store_owned.iter().any(|existing| existing == id) {
+            store_owned.push(id.to_owned());
+        }
+    }
+    if !store_owned.is_empty() {
+        set(&mut e, "CLANCY_OWNED", store_owned.join(","));
+    }
     for piece in s.get("extra").split(';') {
         let Some((name, value)) = piece.split_once('=') else { continue };
         let name = name.trim();
@@ -1275,6 +1294,59 @@ mod tests {
         let a = arguments(&s);
         assert_eq!(a[0], "run");
         assert_eq!(a[3..5], ["--console".to_owned(), "series-x".to_owned()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn store_owned_combines_toggles_and_extra_ids_without_duplicates() {
+        let d = scratch("owned");
+        let layer = layer_in(&d, false, false);
+        let owned_env = |s: &Settings| {
+            environment(s, &layer, true, "20260101-000000")
+                .into_iter()
+                .find(|(n, _)| n == "CLANCY_OWNED")
+                .map(|(_, v)| v)
+        };
+
+        // Unchecked toggles + empty text field: CLANCY_OWNED is not set.
+        let mut s = Settings::default();
+        assert_eq!(owned_env(&s), None);
+
+        // Ultimate Edition toggle alone.
+        s.set("store_ultimate", "on");
+        assert_eq!(owned_env(&s).as_deref(), Some(STORE_ID_ULTIMATE_EDITION));
+
+        // Vice City Pack toggle alone.
+        s.set("store_ultimate", "off");
+        s.set("store_vice_city", "on");
+        assert_eq!(owned_env(&s).as_deref(), Some(STORE_ID_VICE_CITY_PACK));
+
+        // Both toggles enabled.
+        s.set("store_ultimate", "on");
+        assert_eq!(
+            owned_env(&s).as_deref(),
+            Some("9PN4LLBR8RCH,9PLVSSH8849X")
+        );
+
+        // Combined with extra IDs (including duplicates of toggle IDs and custom IDs).
+        s.set(
+            "store_owned",
+            " 9PN4LLBR8RCH , 9NBLGGH4R2V6 , 9PLVSSH8849X , 9NBLGGH4R2V6 , 9P1234567890 , ",
+        );
+        assert_eq!(
+            owned_env(&s).as_deref(),
+            Some("9PN4LLBR8RCH,9PLVSSH8849X,9NBLGGH4R2V6,9P1234567890")
+        );
+
+        // Toggles unchecked with only extra IDs.
+        s.set("store_ultimate", "off");
+        s.set("store_vice_city", "off");
+        s.set("store_owned", " 9NBLGGH4R2V6 , 9P1234567890 , ");
+        assert_eq!(
+            owned_env(&s).as_deref(),
+            Some("9NBLGGH4R2V6,9P1234567890")
+        );
+
         let _ = std::fs::remove_dir_all(&d);
     }
 }

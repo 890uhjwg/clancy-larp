@@ -23,6 +23,7 @@ pub fn run(
     // A title that relaunched itself: the old process must be gone first.
     clancy_hle::modules::lifecycle::wait_for_previous();
     let cfg = clancy_core::Config::load()?;
+    clancy_hle::modules::xstore::set_owned(cfg.store.owned.clone());
     let original = std::fs::read(exe).with_context(|| format!("reading {}", exe.display()))?;
     let prepared = clancy_loader::prepare(&original).with_context(|| format!("reading the game: {}", exe.display()))?;
     let original_hash = prepared.original_hash;
