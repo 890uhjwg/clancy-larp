@@ -14,7 +14,7 @@ pub mod policy;
 pub mod runinfo;
 pub mod switch;
 
-pub use config::Config;
+pub use config::{Config, StoreConfig};
 pub use policy::{PolicyError, ensure_outside_repo};
 
 /// The title's output size this run, where the settings file or the launch names one (set by

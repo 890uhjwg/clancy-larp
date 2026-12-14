@@ -738,6 +738,9 @@ fn show_config() -> Result<()> {
     println!("game_dir    : {game}");
     println!("cache_dir   : {}", cfg.cache_dir.display());
     println!("data_dir    : {}", cfg.data_dir.display());
+    if !cfg.store.owned.is_empty() {
+        println!("store.owned : {}", cfg.store.owned.join(", "));
+    }
     // The pipeline folder as `clancy run` picks it (`run::pipelines_dir`),
     // shown without making it. Its settings file is the title's, named by
     // the game folder's manifest.
