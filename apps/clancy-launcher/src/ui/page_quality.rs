@@ -27,13 +27,18 @@ impl App {
 
     pub(super) fn page_quality(&mut self, ui: &mut egui::Ui) {
         let fsr = play::has_fsr(self.root.layer.as_ref());
+        // The shortcuts take DLSS on an NVIDIA card that has it here (as the profiles and the
+        // suggestion do), FSR elsewhere.
+        let by = if self.has_nvidia && play::has_dlss(self.root.layer.as_ref()) { "dlss" } else { "fsr" };
         ui.horizontal(|ui| {
             ui.add_space(0.0);
             ui.label(RichText::new(self.t("grp_aa").to_uppercase()).font(cond(11.5)).color(c::SUB));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                for (key, value, label) in [("pre_fps", "fsr performance", "v_fsr_performance"), ("pre_balanced", "fsr quality", "v_fsr_quality"), ("pre_best", "fsr native", "v_fsr_native")] {
-                    let sel = self.s.get("upscaler") == value && self.s.get("fsr_version") == "newest" && self.s.get("sharpening") == "default";
-                    let r = ui.add_enabled_ui(fsr, |ui| {
+                for (key, mode) in [("pre_fps", "performance"), ("pre_balanced", "quality"), ("pre_best", "native")] {
+                    let value = format!("{by} {mode}");
+                    let label = format!("v_{by}_{mode}");
+                    let sel = self.s.get("upscaler") == value && (by == "dlss" || self.s.get("fsr_version") == "newest") && self.s.get("sharpening") == "default";
+                    let r = ui.add_enabled_ui(fsr || by == "dlss", |ui| {
                         egui::Button::new(RichText::new(self.t(key)).font(head_font(10.0)).color(if sel { c::TEXT } else { c::SUB }))
                             .fill(c::FIELD)
                             .stroke(Stroke::new(if sel { 1.5 } else { 1.0 }, if sel { c::ACCENT } else { c::FIELD_LINE }))
@@ -41,9 +46,11 @@ impl App {
                             .min_size(vec2(60.0, 30.0))
                             .ui(ui)
                     });
-                    if r.inner.on_hover_text(fmt(self.t("pre_tip"), &[self.t(label)])).clicked() {
-                        self.s.set("upscaler", value);
-                        self.s.set("fsr_version", "newest");
+                    if r.inner.on_hover_text(fmt(self.t("pre_tip"), &[self.t(&label)])).clicked() {
+                        self.s.set("upscaler", &value);
+                        if by == "fsr" {
+                            self.s.set("fsr_version", "newest");
+                        }
                         self.s.set("sharpening", "default");
                     }
                 }
