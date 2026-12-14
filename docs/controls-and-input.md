@@ -70,6 +70,12 @@ When a puzzle shows the **R** stick icon, hold **R** or **Mouse5** and move the 
 
 Classic PC uses **Mouse4** for left-stick puzzles. Both drag bindings are editable in F10 or with `left_stick_drag` and `right_stick_drag`. The camera pauses during a drag. With both held, the mouse moves only the stick whose key was pressed last and the other stays where it was left, so two-stick puzzles such as hotwiring are set one stick at a time. `stick_drag_range` (default 400 mouse counts) sets how far you move the mouse to reach the edge of the stick's range.
 
+### Native keyboard and mouse controls (launcher, 1.8.5)
+
+The launcher's **Game and mods > Mods** page has an optional **Native keyboard and mouse** switch, off by default. Turned on, the launcher downloads the truekeys release it pins (its zip and each file checked against their SHA-256, kept in `bin\truekeys`) and runs its installer on the game's folder: keys then send the game's own actions, with the right keys on screen for the state you are in (on foot, driving, flying, menus). Clancy's own keyboard and mouse to controller mapping is off for the game while it is installed (`CLANCY_CONTROLS=pad`). **With it the game does not switch to a controller**: it is for keyboard and mouse players. Turned off, its uninstall puts the game's files back.
+
+While it is on, **Controls > Keys** lists 26 functions with their keys: click a key cap and press the new key (Esc gives up). The two keys swap everything they do in `truekeys.ini`, in every state, and a running game takes the change within a second; **Default keys** swaps them back.
+
 ### Customizing Keybinds & Sensitivity (`controls.ini`)
 `controls.ini` is **optional** (defaults work automatically without creating it). To customize bindings or sensitivity:
 1. Copy [`docs/controls.example.ini`](controls.example.ini) into your main **`Clancy\`** folder and rename it to **`controls.ini`** (next to `options.ini`).
