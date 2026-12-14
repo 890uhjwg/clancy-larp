@@ -143,6 +143,10 @@ pub fn load(layer: &Layer, code: &str) -> Option<Catalog> {
 
 /// The options the launcher's own pages choose, written at each Play or given by variable (see
 /// [`crate::play::menu_choices`] and [`crate::play::environment`]): not on this page.
+/// The game's distance options shown on the Graphics page as sliders (and so not among the game
+/// options): how far objects keep their detail, the grass, the textures.
+pub const DISTANCES: [&str; 3] = ["object_detail_distance", "grass_lod", "texture_distance_all"];
+
 pub fn managed(s: &Settings) -> Vec<&'static str> {
     let mut keys = vec![
         // settings.ini, at each Play.

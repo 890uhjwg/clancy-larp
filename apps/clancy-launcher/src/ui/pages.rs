@@ -95,6 +95,7 @@ impl App {
         self.page_display(ui);
         ui.add_space(12.0);
         self.page_quality(ui);
+        self.distances(ui);
     }
 
     pub(super) fn page_game_mods(&mut self, ui: &mut egui::Ui) {

@@ -151,7 +151,8 @@ pub(super) fn step_slider(ui: &mut egui::Ui, values: &[String], labels: &[String
     let mut changed = false;
     // The row's right side runs right to left: the value, the slider, then Default.
     ui.horizontal(|ui| {
-        let label = at.map_or_else(|| "\u{2014}".to_owned(), |a| labels[steps[a]].clone());
+        // At the list's default (no number): the word, not a step.
+        let label = at.map_or_else(|| if default.is_some() { default_word.to_owned() } else { "\u{2014}".to_owned() }, |a| labels[steps[a]].clone());
         ui.add_sized(vec2(64.0, 30.0), egui::Label::new(RichText::new(label).font(strong()).color(if at.is_some() { c::TEXT } else { c::SUB })));
         let mut idx = at.unwrap_or(steps.len() / 2);
         let r = ui.add_sized(
@@ -162,16 +163,21 @@ pub(super) fn step_slider(ui: &mut egui::Ui, values: &[String], labels: &[String
             *current = values[steps[idx]].clone();
             changed = true;
         }
+        // Back to the default: a small button while a step is chosen; its place kept otherwise,
+        // so that the slider does not move.
         if let Some(d) = default {
-            let on = at.is_none();
-            let b = egui::Button::new(RichText::new(default_word).font(small()).color(if on { c::TEXT } else { c::SUB }))
-                .fill(c::FIELD)
-                .stroke(Stroke::new(1.0, if on { c::ACCENT } else { c::FIELD_LINE }))
-                .corner_radius(CornerRadius::same(8))
-                .min_size(vec2(64.0, 26.0));
-            if ui.add(b).clicked() && !on {
-                *current = values[d].clone();
-                changed = true;
+            if at.is_some() {
+                let b = egui::Button::new(RichText::new(default_word).font(small()).color(c::SUB))
+                    .fill(c::FIELD)
+                    .stroke(Stroke::NONE)
+                    .corner_radius(CornerRadius::same(8))
+                    .min_size(vec2(64.0, 26.0));
+                if ui.add(b).clicked() {
+                    *current = values[d].clone();
+                    changed = true;
+                }
+            } else {
+                ui.add_space(64.0);
             }
         }
     });

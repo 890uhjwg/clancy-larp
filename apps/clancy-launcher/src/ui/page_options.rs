@@ -5,13 +5,12 @@ use super::*;
 impl App {
     /// GAME OPTIONS: the options of the menu over the game (F10) that the other pages do not
     /// choose, by F10's tabs; a change written to F10's file at once ([`options`]).
-    pub(super) fn page_options(&mut self, ui: &mut egui::Ui) {
-        let Some(layer) = self.root.layer.clone() else {
-            banner(ui, self.t("opt_no_layer"), true);
-            return;
-        };
+    /// The game options' catalog (in the launcher's language, loaded on a thread) and the files
+    /// they are in, their values read again each second; `Err` with the text to show instead
+    /// (`None` while it loads).
+    fn options_ready(&mut self, ui: &egui::Ui) -> Result<(options::Catalog, options::Files), Option<&'static str>> {
+        let Some(layer) = self.root.layer.clone() else { return Err(Some("opt_no_layer")) };
         let lang = self.lang;
-        let (unavailable, not_written, next_start) = (self.t("opt_unavailable"), self.t("opt_not_written"), self.t("opt_next_start"));
         let o = &mut self.opts;
         if let Some((l, rx)) = &o.rx
             && let Ok(cat) = rx.try_recv()
@@ -31,20 +30,13 @@ impl App {
         }
         let cat = match &o.cat {
             Some((l, Some(cat))) if *l == lang => cat.clone(),
-            Some((l, None)) if *l == lang => {
-                banner(ui, unavailable, true);
-                return;
-            }
+            Some((l, None)) if *l == lang => return Err(Some("opt_unavailable")),
             _ => {
-                ui.label(RichText::new("…").font(body()).color(c::SUB));
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-                return;
+                return Err(None);
             }
         };
-        let Some(files) = options::Files::of(&layer, self.s.get("game_dir")) else {
-            banner(ui, self.t("opt_no_game"), true);
-            return;
-        };
+        let Some(files) = options::Files::of(&layer, self.s.get("game_dir")) else { return Err(Some("opt_no_game")) };
         let o = &mut self.opts;
         if o.files.as_ref() != Some(&files) || o.read.is_none_or(|t| t.elapsed().as_secs_f32() >= 1.0) {
             o.values = options::Values::read(&cat, &files);
@@ -52,6 +44,51 @@ impl App {
             o.read = Some(std::time::Instant::now());
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+        Ok((cat, files))
+    }
+
+    /// One game option as a row: a slider for steps of a number, else a list; written at once.
+    /// `title` and `note` in place of the catalog's own where given.
+    fn option_row(&mut self, ui: &mut egui::Ui, files: &options::Files, opt: &options::Opt, title: Option<&str>, note: Option<&str>) {
+        let values: Vec<String> = opt.values.iter().map(|v| v.0.clone()).collect();
+        let labels: Vec<String> = opt.values.iter().map(|v| v.1.clone()).collect();
+        let mut cur = self.opts.values.get(opt).to_owned();
+        let note = match note {
+            Some(n) => n.to_owned(),
+            None if opt.when == options::When::Start => format!("{} {}", opt.help, self.t("opt_next_start")),
+            None => opt.help.clone(),
+        };
+        let mut changed = false;
+        // A list that is steps of one number (a field of view, a scale, a budget) is a slider.
+        let steps = slider_steps(&values);
+        let default_word = self.t("b_default");
+        card(ui, title.unwrap_or(&opt.name), &note, true, |ui| {
+            changed = match &steps {
+                Some(steps) => step_slider(ui, &values, &labels, steps, &mut cur, default_word),
+                None => picker(ui, &format!("opt_{}", opt.key), &values, &labels, &mut cur, 250.0),
+            };
+        });
+        if changed {
+            let not_written = self.t("opt_not_written");
+            let o = &mut self.opts;
+            o.error = options::write(files, &mut o.values, opt, &cur).err().map(|e| format!("{not_written}: {e}"));
+        }
+    }
+
+    pub(super) fn page_options(&mut self, ui: &mut egui::Ui) {
+        let (cat, files) = match self.options_ready(ui) {
+            Ok(ready) => ready,
+            Err(Some(key)) => {
+                banner(ui, self.t(key), true);
+                return;
+            }
+            Err(None) => {
+                ui.label(RichText::new("…").font(body()).color(c::SUB));
+                return;
+            }
+        };
+        let not_written = self.t("opt_not_written");
+        let o = &mut self.opts;
         o.tab = o.tab.min(cat.tabs.len().saturating_sub(1));
         banner(ui, self.t("opt_intro"), false);
         // F10's tabs, as buttons that wrap.
@@ -81,31 +118,14 @@ impl App {
         let mut first = true;
         let mut shown: Vec<&options::Opt> = Vec::new();
         for section in &tab.sections {
-            let opts: Vec<&options::Opt> = section.opts.iter().filter(|o| !managed.contains(&o.key.as_str())).collect();
+            let opts: Vec<&options::Opt> = section.opts.iter().filter(|o| !managed.contains(&o.key.as_str()) && !options::DISTANCES.contains(&o.key.as_str())).collect();
             if opts.is_empty() {
                 continue;
             }
             head(ui, &section.title, first);
             first = false;
             for opt in opts {
-                let values: Vec<String> = opt.values.iter().map(|v| v.0.clone()).collect();
-                let labels: Vec<String> = opt.values.iter().map(|v| v.1.clone()).collect();
-                let mut cur = self.opts.values.get(opt).to_owned();
-                let note = if opt.when == options::When::Start { format!("{} {next_start}", opt.help) } else { opt.help.clone() };
-                let mut changed = false;
-                // A list that is steps of one number (a field of view, a scale, a budget) is a slider.
-                let steps = slider_steps(&values);
-                let default_word = self.t("b_default");
-                card(ui, &opt.name, &note, true, |ui| {
-                    changed = match &steps {
-                        Some(steps) => step_slider(ui, &values, &labels, steps, &mut cur, default_word),
-                        None => picker(ui, &format!("opt_{}", opt.key), &values, &labels, &mut cur, 250.0),
-                    };
-                });
-                if changed {
-                    let o = &mut self.opts;
-                    o.error = options::write(&files, &mut o.values, opt, &cur).err().map(|e| format!("{not_written}: {e}"));
-                }
+                self.option_row(ui, &files, opt, None, None);
                 shown.push(opt);
             }
         }
@@ -127,4 +147,27 @@ impl App {
         }
     }
 
+
+    /// Graphics' distance sliders: the game's own options, live while it runs.
+    pub(super) fn distances(&mut self, ui: &mut egui::Ui) {
+        let Ok((cat, files)) = self.options_ready(ui) else { return };
+        let all: Vec<&options::Opt> = cat.tabs.iter().flat_map(|t| &t.sections).flat_map(|s| &s.opts).collect();
+        let found: Vec<&options::Opt> = options::DISTANCES.iter().filter_map(|k| all.iter().find(|o| o.key == *k).copied()).collect();
+        if found.is_empty() {
+            return;
+        }
+        head(ui, self.t("grp_distance"), false);
+        for opt in found {
+            let (title, note) = match opt.key.as_str() {
+                "object_detail_distance" => (Some(self.t("dist_render").to_owned()), Some(self.t("dist_render_note").to_owned())),
+                "grass_lod" => (Some(self.t("dist_grass").to_owned()), Some(self.t("dist_grass_note").to_owned())),
+                "texture_distance_all" => (Some(self.t("dist_textures").to_owned()), Some(self.t("dist_textures_note").to_owned())),
+                _ => (None, None),
+            };
+            self.option_row(ui, &files, opt, title.as_deref(), note.as_deref());
+        }
+        if let Some(e) = &self.opts.error {
+            banner(ui, e, true);
+        }
+    }
 }
