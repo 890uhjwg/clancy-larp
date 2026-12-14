@@ -9,6 +9,8 @@
 
 mod cachesize;
 mod deps;
+#[cfg(test)]
+mod iconres;
 mod donors;
 mod keymap;
 mod mods;
