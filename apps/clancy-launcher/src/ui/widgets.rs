@@ -132,7 +132,7 @@ pub(super) fn toggle(ui: &mut egui::Ui, value: &mut bool, on: &str, off: &str) -
 /// that are numbers, in order, and at most one that is not (the default, at either end).
 /// `None` for any other list (it stays a list of choices).
 pub(super) fn slider_steps(values: &[String]) -> Option<Vec<usize>> {
-    let numbers: Vec<(usize, f64)> = values.iter().enumerate().filter_map(|(i, v)| v.trim().parse::<f64>().ok().map(|n| (i, n))).collect();
+    let numbers: Vec<(usize, f64)> = values.iter().enumerate().filter_map(|(i, v)| step_number(v).map(|n| (i, n))).collect();
     let others = values.len() - numbers.len();
     if numbers.len() < 4 || others > 1 {
         return None;
@@ -142,11 +142,17 @@ pub(super) fn slider_steps(values: &[String]) -> Option<Vec<usize>> {
     (ascending || descending).then(|| numbers.into_iter().map(|(i, _)| i).collect())
 }
 
+/// A step's number: a plain one, or a percentage (`25%`).
+fn step_number(value: &str) -> Option<f64> {
+    let v = value.trim();
+    v.strip_suffix('%').unwrap_or(v).trim().parse::<f64>().ok()
+}
+
 /// A slider over the steps `steps` of `values` (from [`slider_steps`]) with the step's label
 /// beside it, and a Default button where the list has a value that is no number; true when
 /// `current` changed.
 pub(super) fn step_slider(ui: &mut egui::Ui, values: &[String], labels: &[String], steps: &[usize], current: &mut String, default_word: &str) -> bool {
-    let default = values.iter().position(|v| v.trim().parse::<f64>().is_err());
+    let default = values.iter().position(|v| step_number(v).is_none());
     let at = steps.iter().position(|&i| values[i] == *current);
     let mut changed = false;
     // The row's right side runs right to left: the value, the slider, then Default.

@@ -276,7 +276,9 @@ const AUTO_SMALL_MB: u64 = 2300;
 /// against it for 1.8.4 (`--card-budget 7178`, two runs of each): 37 and 47 million hand-outs
 /// refused in 5 minutes against none to 4,839, the 99th percentile frame 47 and 54 ms against 33
 /// and 29, and the card's use no lower (the layer's other pools take what the pool gives up).
-const AUTO_MEDIUM_MB: u64 = 2800;
+/// 3000 since 1.8.5, the top of what players found to work: a player's 8 GB card (RTX 5060) kept
+/// its textures from going coarse and sharp again with it. Not measured here against 2800.
+const AUTO_MEDIUM_MB: u64 = 3000;
 
 /// Whether the automatic budget is sized by the card ([`auto_stream_budget`]): on unless
 /// `CLANCY_STREAM_AUTO=third`.
@@ -1932,11 +1934,11 @@ mod tests {
         // budget and the adapter's physical memory.
         assert_eq!(auto_stream_budget(0, 8 << 30, 8 << 30, false), ((8 << 30) / 3) & !0xFFFF);
         assert_eq!(auto_stream_budget(0, 6 << 30, 8 << 30, false), 2 << 30);
-        // Sized: 2300 MB under 7 GiB (6 GB cards), 2800 MB under 10 GiB (8 GB), whatever the
+        // Sized: 2300 MB under 7 GiB (6 GB cards), 3000 MB under 10 GiB (8 GB), whatever the
         // process budget; never under the title's stop at 2000 MB.
         assert_eq!(auto_stream_budget(0, 5 << 30, 6 << 30, true), 2300 * MIB);
-        assert_eq!(auto_stream_budget(0, 7 << 30, 8 << 30, true), 2800 * MIB);
-        assert_eq!(auto_stream_budget(0, 4 << 30, 8 << 30, true), 2800 * MIB);
+        assert_eq!(auto_stream_budget(0, 7 << 30, 8 << 30, true), 3000 * MIB);
+        assert_eq!(auto_stream_budget(0, 4 << 30, 8 << 30, true), 3000 * MIB);
     }
 
     fn refused(budget: u64, budget_bytes: u64, room: u64, room_bytes: u64) -> Refused {

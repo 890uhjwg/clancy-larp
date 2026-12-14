@@ -330,6 +330,10 @@ pub fn write(files: &Files, values: &mut Values, opt: &Opt, value: &str) -> std:
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
     };
+    // The game's data folder is made at its first start: an option set before that makes it.
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     std::fs::write(path, with_value(&text, &opt.key, value))?;
     values.set(opt, value);
     Ok(())

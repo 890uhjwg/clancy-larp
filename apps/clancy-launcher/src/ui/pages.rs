@@ -219,6 +219,8 @@ mod tests {
         // A field of view: the default, then 80 to 120 in fives.
         assert_eq!(slider_steps(&list(&["default", "80", "85", "90", "95", "100"])), Some(vec![1, 2, 3, 4, 5]));
         assert_eq!(slider_steps(&list(&["0.5", "0.75", "1", "1.25"])), Some(vec![0, 1, 2, 3]));
+        // Percentages (the crowd and traffic): their default, then 25 to 100 %.
+        assert_eq!(slider_steps(&list(&["default", "25%", "50%", "75%", "100%"])), Some(vec![1, 2, 3, 4]));
         // Too few numbers, words among them, or out of order: a list.
         assert_eq!(slider_steps(&list(&["default", "30", "60", "120"])), None);
         assert_eq!(slider_steps(&list(&["off", "on", "1", "2", "3", "4"])), None);
