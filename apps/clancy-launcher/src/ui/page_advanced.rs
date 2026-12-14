@@ -87,7 +87,7 @@ impl App {
         } else {
             self.s.set("cache_dir", to.display().to_string().trim_end_matches('\\'));
         }
-        self.cache_mb = None;
+        self.cache_sizes = None;
         let mb = paths::folder_mb(&from);
         if from != to && mb > 0 {
             let ask = fmt(self.t("m_cache_move"), &[&mb.to_string(), &to.display().to_string()]);

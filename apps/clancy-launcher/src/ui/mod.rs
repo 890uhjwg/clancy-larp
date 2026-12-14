@@ -137,7 +137,6 @@ pub struct App {
     frames: u32,
     check: Check,
     task: Option<Task>,
-    cache_mb: Option<u64>,
     reco_pending_first: bool,
     lang_arg: Option<String>,
     /// The questions and notes waiting, the first one shown.
@@ -232,7 +231,6 @@ impl App {
             frames: 0,
             check,
             task: None,
-            cache_mb: None,
             reco_pending_first: first_open,
             lang_arg,
             dialogs: VecDeque::new(),
@@ -424,7 +422,6 @@ impl App {
             }
             Then::ClearCache(dir) => {
                 services::clear_cache(&dir);
-                self.cache_mb = None;
                 self.cache_sizes = None;
             }
             Then::RemoveOld(dirs) => {
@@ -433,7 +430,6 @@ impl App {
                 } else {
                     let freed = self.cache_sizes.as_ref().map_or(0, |s| s.old_mb);
                     let stayed = cachesize::remove(&dirs);
-                    self.cache_mb = None;
                     self.cache_sizes = None;
                     if stayed == 0 {
                         self.say(fmt(self.t("m_cache_old_removed"), &[&cachesize::gb(freed, self.comma())]), Kind::Info);
@@ -1207,11 +1203,11 @@ impl App {
                     self.say(e, Kind::Warning);
                 }
                 (Some(Work::MoveCache(_, to)), Ok(_)) => {
-                    self.cache_mb = None;
+                    self.cache_sizes = None;
                     self.say(fmt(self.t("m_cache_moved"), &[&to.display().to_string()]), Kind::Info);
                 }
                 (Some(Work::MoveCache(..)), Err(e)) => {
-                    self.cache_mb = None;
+                    self.cache_sizes = None;
                     self.say(fmt(self.t("m_cache_move_bad"), &[&e]), Kind::Warning);
                 }
                 (Some(Work::OptiScaler(part, _)), result) => {

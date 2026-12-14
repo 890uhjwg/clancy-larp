@@ -103,9 +103,9 @@ impl App {
     pub(super) fn status(&mut self, ui: &mut egui::Ui) {
         let layer = self.root.layer.clone();
         let l = layer.as_ref();
-        if self.cache_mb.is_none() && let Some(layer) = l {
-            self.cache_mb = Some(paths::folder_mb(&paths::cache_dir(&layer.home, self.s.get("cache_dir"))));
-        }
+        // The cache's size, measured on a thread of its own (`cachesize`, as on Support): a large
+        // cache on a slow disk held the window here.
+        let cache_mb = self.cache_sizes.as_ref().map(|z| z.total_mb);
         #[derive(Clone, Copy, PartialEq)]
         enum Dot {
             Good,
@@ -182,7 +182,7 @@ impl App {
             GameExe::Missing => (Dot::Bad, if dir.is_empty() { self.t("game_none") } else { self.t("game_wrong") }.to_owned()),
         };
         rows.push(("st_game", game.0, game.1, dir, None));
-        match (l, self.cache_mb) {
+        match (l, cache_mb) {
             (Some(layer), Some(mb)) => rows.push((
                 "st_cache",
                 Dot::Good,
@@ -190,6 +190,7 @@ impl App {
                 paths::cache_dir(&layer.home, self.s.get("cache_dir")).display().to_string(),
                 None,
             )),
+            (Some(_), None) => rows.push(("st_cache", Dot::Good, self.t("cache_measuring").to_owned(), String::new(), None)),
             _ => rows.push(("st_cache", Dot::Bad, "-".to_owned(), String::new(), None)),
         }
         let busy = self.task.is_some();

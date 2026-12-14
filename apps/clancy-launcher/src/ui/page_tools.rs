@@ -205,7 +205,9 @@ impl App {
                         self.say(self.t("m_close_game"), Kind::Warning);
                     } else {
                         let dir = paths::cache_dir(&l.home, self.s.get("cache_dir"));
-                        let ask = fmt(self.t("m_clear"), &[&paths::folder_mb(&dir).to_string()]);
+                        // The size measured in the background (`cachesize`), not counted again here.
+                        let mb = self.cache_sizes.as_ref().map_or_else(|| "?".to_owned(), |z| z.total_mb.to_string());
+                        let ask = fmt(self.t("m_clear"), &[&mb]);
                         self.ask(ask, Kind::Question, Then::ClearCache(dir));
                     }
                 }
