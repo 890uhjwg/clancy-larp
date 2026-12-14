@@ -85,6 +85,8 @@ enum Then {
     Report(services::Crash, String),
     /// The suggestion's changes, applied.
     Reco(Vec<(&'static str, String)>),
+    /// The weak-PC preset: the launcher's changes, and the game's distance options.
+    LowEnd(Vec<(&'static str, String)>),
     /// PLAY again from its check number `n` (see [`App::play`]).
     Play(u8),
     /// This folder's game left running (`pids`), ended; then PLAY goes on.
@@ -384,6 +386,28 @@ impl App {
                 for (k, v) in changes {
                     self.s.set(k, v);
                 }
+            }
+            Then::LowEnd(changes) => {
+                // Ultra turned off puts the game's options back, as its switch does.
+                let was_ultra = self.s.on("quality_ultra");
+                for (k, v) in changes {
+                    self.s.set(k, v);
+                }
+                if was_ultra
+                    && !self.s.on("quality_ultra")
+                    && let Some(layer) = &self.root.layer
+                    && let Err(e) = play::ultra_off(layer, self.s.get("game_dir"))
+                {
+                    self.say(format!("{}: {e}", self.t("opt_not_written")), Kind::Warning);
+                }
+                let written = self.root.layer.as_ref().and_then(|l| options::Files::of(l, self.s.get("game_dir"))).map(|files| {
+                    let values: Vec<(&str, String)> = system::LOW_END_DISTANCES.iter().map(|(k, v)| (*k, (*v).to_owned())).collect();
+                    options::set_values(&files.settings, &values)
+                });
+                if let Some(Err(e)) = written {
+                    self.say(format!("{}: {e}", self.t("opt_not_written")), Kind::Warning);
+                }
+                self.opts.read = None;
             }
             Then::Play(n) => self.play(ctx, n),
             Then::EndGame(pids) => {
@@ -701,6 +725,38 @@ impl App {
             "m_reco"
         };
         self.ask(fmt(self.t(key), &[&pc, &lines.join("\n")]), Kind::Question, Then::Reco(changes));
+    }
+
+    /// The weak-PC preset: what it changes, asked before it is applied.
+    fn low_end(&mut self) {
+        let Some(hw) = self.hw.clone() else { return };
+        let mut lines = Vec::new();
+        let mut changes = Vec::new();
+        for (key, want) in system::low_end(&hw) {
+            let now = self.s.get(key).to_owned();
+            if now != want {
+                let name = match key {
+                    "upscaler" => self.t("upscaler"),
+                    "frame_rate" => self.t("rate"),
+                    "console" => self.t("console"),
+                    "frame_generation" => self.t("framegen"),
+                    "quality_ultra" => self.t("ultra"),
+                    _ => self.t("texture"),
+                };
+                let (from, to) = if key == "quality_ultra" { (self.t("on").to_owned(), self.t("off").to_owned()) } else { (self.label_of(key, &now), self.label_of(key, &want)) };
+                lines.push(format!("{name}: {from}  ->  {to}"));
+                changes.push((key, want));
+            }
+        }
+        for (key, want) in system::LOW_END_DISTANCES {
+            let name = match key {
+                "object_detail_distance" => self.t("dist_render"),
+                "grass_lod" => self.t("dist_grass"),
+                _ => self.t("dist_textures"),
+            };
+            lines.push(format!("{name}: {}", want.replace('.', if self.comma() { "," } else { "." })));
+        }
+        self.ask(fmt(self.t("m_low_end"), &[&lines.join("\n")]), Kind::Question, Then::LowEnd(changes));
     }
 
     /// The label a picker shows for `value` of `key`.

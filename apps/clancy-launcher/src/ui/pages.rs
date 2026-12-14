@@ -92,6 +92,7 @@ impl App {
     }
 
     pub(super) fn page_graphics(&mut self, ui: &mut egui::Ui) {
+        self.low_end_card(ui);
         self.page_display(ui);
         ui.add_space(12.0);
         self.page_quality(ui);

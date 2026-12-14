@@ -3,6 +3,19 @@
 use super::*;
 
 impl App {
+    /// The weak-PC preset at the top of Graphics: one click, its changes listed before they are
+    /// applied.
+    pub(super) fn low_end_card(&mut self, ui: &mut egui::Ui) {
+        let has_hw = self.hw.is_some();
+        let mut low = false;
+        card(ui, self.t("low_end"), self.t("low_end_note"), has_hw, |ui| {
+            low = button(ui, self.t("b_low_end"), false, 120.0, 32.0).clicked();
+        });
+        if low {
+            self.low_end();
+        }
+    }
+
     pub(super) fn page_quality(&mut self, ui: &mut egui::Ui) {
         let fsr = play::has_fsr(self.root.layer.as_ref());
         ui.horizontal(|ui| {

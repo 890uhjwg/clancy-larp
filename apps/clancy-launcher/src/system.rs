@@ -359,6 +359,27 @@ pub const RECO_VERSION: &str = "3";
 /// by the card since 1.6.4 (`clancy_gpu` `pager`): a value pinned in the launcher stays the
 /// same on every card. On cards of 12 GB and more the budget is not what holds textures
 /// back: the title upgrades at most 5 a frame, and more fill a new scene sooner.
+/// The Graphics page's weak-PC preset for `hw`: the launcher's choices that cost the least
+/// (performance upscaling, 30 FPS, coarser textures, no frame generation, the Series S profile,
+/// no ultra), then [`LOW_END_DISTANCES`] in the game's own options. The recommendation puts the
+/// launcher's back.
+pub fn low_end(hw: &Hardware) -> Vec<(&'static str, String)> {
+    let g = hw.gpu.to_ascii_uppercase();
+    let upscaler = if g.contains("NVIDIA") && g.contains("RTX") { "dlss performance" } else { "fsr performance" };
+    let texture = if hw.vram_gb > 0.0 && hw.vram_gb < 7.0 { "2 levels down" } else { "1 level down" };
+    vec![
+        ("upscaler", upscaler.to_owned()),
+        ("frame_rate", "30".to_owned()),
+        ("texture_detail", texture.to_owned()),
+        ("frame_generation", "off".to_owned()),
+        ("console", "series-s".to_owned()),
+        ("quality_ultra", "off".to_owned()),
+    ]
+}
+
+/// The game's distance options the weak-PC preset lowers (`settings.ini`, live while it runs).
+pub const LOW_END_DISTANCES: [(&str, &str); 3] = [("object_detail_distance", "0.75"), ("grass_lod", "0.5"), ("texture_distance_all", "0.75")];
+
 pub fn recommendation(hw: &Hardware) -> Vec<(&'static str, String)> {
     let screen = format!("{}x{}", hw.screen_w, hw.screen_h);
     let sizes: Vec<(&str, u32, u32)> = RES_SIZES
@@ -565,6 +586,21 @@ mod tests {
         assert_eq!(power_reason(false, true, true, BALANCED, BEST), None);
         // The High performance plan on a laptop: nothing.
         assert_eq!(power_reason(false, true, true, "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", ""), None);
+    }
+
+    #[test]
+    fn the_weak_pc_preset_follows_the_card() {
+        let get = |list: &[(&str, String)], k: &str| list.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()).unwrap();
+        let amd = low_end(&hw("AMD Radeon RX 6600", 8.0, 1920, 1080, 60));
+        assert_eq!(get(&amd, "upscaler"), "fsr performance");
+        assert_eq!(get(&amd, "texture_detail"), "1 level down");
+        assert_eq!(get(&amd, "console"), "series-s");
+        assert_eq!(get(&amd, "frame_generation"), "off");
+        let rtx = low_end(&hw("NVIDIA GeForce RTX 3050", 6.0, 1920, 1080, 144));
+        assert_eq!(get(&rtx, "upscaler"), "dlss performance");
+        assert_eq!(get(&rtx, "texture_detail"), "2 levels down");
+        // The distances are values the game's own lists have.
+        assert_eq!(LOW_END_DISTANCES.map(|(_, v)| v), ["0.75", "0.5", "0.75"]);
     }
 
     fn hw(gpu: &str, vram: f64, w: u32, h: u32, hz: u32) -> Hardware {
